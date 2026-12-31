@@ -26,6 +26,15 @@ $sender = \Drupal::service('shop.sender');
 
 Psalm reports `$container->get('shop.sender')` too.
 
+Psalm also reports a deprecated service that a `*.services.yml` file of your code passes to another service, on the line of the reference:
+
+```yaml
+services:
+  shop.cart:
+    class: Drupal\shop\Cart
+    arguments: ['@shop.sender'] # DeprecatedService
+```
+
 ## How to fix
 
 The message comes from the `*.services.yml` file, and usually names the replacement. Use it, and check that it has the methods that you call:
@@ -47,12 +56,28 @@ if (\Drupal::hasService('shop.mailer')) {
 }
 ```
 
+`@psalm-suppress` does not work in YAML. Name the file in `psalm.xml`, or use a baseline:
+
+```xml
+<issueHandlers>
+    <PluginIssue name="DeprecatedService">
+        <errorLevel type="suppress">
+            <file name="web/modules/custom/shop/shop.services.yml"/>
+        </errorLevel>
+    </PluginIssue>
+</issueHandlers>
+```
+
 There are [more ways to silence an issue](index.md#silence-an-issue), for example for a whole directory.
 
 ## Limits
 
 Psalm does not report:
 
-- a deprecated service that a YAML file passes to another service, such as `arguments: ['@shop.sender']`
 - an id that is not one literal string, such as `\Drupal::service($id)` with `string $id`
 - `get()` of `Drupal\Core\DependencyInjection\ContainerBuilder`
+- an optional reference (`'@?shop.sender'`), and a reference inside a service that is deprecated itself
+- `parent`, `decorates` and `alias` with a deprecated service
+- YAML files when you run Psalm on some paths only, such as `vendor/bin/psalm src/Cart.php`
+- YAML files of test modules in `tests`, and `services.yml` in `sites`
+- a service that autowiring passes ([#73](https://github.com/psalm/psalm-plugin-drupal/issues/73))

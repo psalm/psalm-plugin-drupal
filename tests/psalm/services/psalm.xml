@@ -1,0 +1,31 @@
+<?xml version="1.0"?>
+<psalm
+    errorLevel="1"
+    findUnusedCode="false"
+    findUnusedPsalmSuppress="true"
+    findUnusedIssueHandlerSuppression="true"
+    loadLibraryPlugins="false"
+    xmlns="https://getpsalm.org/schema/config"
+>
+    <plugins>
+        <pluginClass class="Psalm\DrupalPlugin\Plugin"/>
+    </plugins>
+    <projectFiles>
+        <directory name="fixtures"/>
+        <directory name="modules/shop/src"/>
+        <!-- Only so that Psalm reads the `error:` comments in it. A project does not need this, see `stock`. -->
+        <file name="modules/shop/shop.services.yml"/>
+        <directory name="modules/stock/src"/>
+        <ignoreFiles>
+            <directory name="../../../vendor"/>
+        </ignoreFiles>
+    </projectFiles>
+    <issueHandlers>
+        <PluginIssue name="DeprecatedService">
+            <!-- Fails as UnusedIssueHandlerSuppression if the plugin reports nothing there -->
+            <errorLevel type="suppress">
+                <file name="modules/stock/stock.services.yml"/>
+            </errorLevel>
+        </PluginIssue>
+    </issueHandlers>
+</psalm>

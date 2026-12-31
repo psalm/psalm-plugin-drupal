@@ -7,6 +7,7 @@ namespace Psalm\DrupalPlugin;
 use Composer\InstalledVersions;
 use Psalm\DrupalPlugin\Entity\Definition;
 use Symfony\Component\Yaml\Exception\ParseException;
+use Symfony\Component\Yaml\Tag\TaggedValue;
 use Symfony\Component\Yaml\Yaml;
 
 /**
@@ -29,6 +30,15 @@ final class Project
         'KernelTests' => true,
         'TestTools' => true,
         'Tests' => true,
+    ];
+
+    /** The keys of a service that hold references, as YamlFileLoader of Drupal reads them */
+    private const WITH_REFERENCES = [
+        'arguments' => true,
+        'calls' => true,
+        'configurator' => true,
+        'factory' => true,
+        'properties' => true,
     ];
 
     /** @var array<string, string>|null service id => class */
@@ -206,6 +216,58 @@ final class Project
         $this->getServices();
 
         return $this->deprecations[$id] ?? null;
+    }
+
+    /**
+     * The services that a *.services.yml file passes to its own services, except optional references and those of a
+     * deprecated service
+     *
+     * @return array<int, string> offset of the `@` in the text => service id
+     */
+    public static function getServiceReferences(string $text): array
+    {
+        // The parser gives no positions, so each reference carries its offset: `@foo` at offset 12 is parsed as
+        // `@12~foo`. `factory: foo:create` has no `@`.
+        $marked = \preg_replace_callback(
+            '/@|\bfactory:\s*[\'"]?\K(?=[\w.\\\\-]+:\w)/',
+            static fn(array $match): string => $match[0][0] . $match[0][1] . '~',
+            $text,
+            flags: \PREG_OFFSET_CAPTURE,
+        );
+
+        $references = [];
+        $services = self::getArray(self::parseYaml((string) $marked), 'services') ?? [];
+        foreach (\array_filter($services, \is_array(...)) as $definition) {
+            if (isset($definition['deprecated'])) {
+                continue;
+            }
+
+            $references += self::findReferences(\array_intersect_key($definition, self::WITH_REFERENCES));
+            if (\preg_match('/^(\d+)~([^:]+):[^:]+$/D', self::getString($definition, 'factory') ?? '', $match) === 1) {
+                $references[(int) $match[1]] = $match[2];
+            }
+        }
+
+        return $references;
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    private static function findReferences(mixed $value): array
+    {
+        if ($value instanceof TaggedValue) {
+            return $value->getTag() === 'service_closure' ? self::findReferences($value->getValue()) : [];
+        }
+
+        if (\is_array($value)) {
+            return \array_replace([], ...\array_map(self::findReferences(...), \array_values($value)));
+        }
+
+        // `@@` starts a plain string, `@?` an optional reference and `@>` a closure. Drupal drops a `=` at the end.
+        return \is_string($value) && \preg_match('/^@(\d+)~>?([^@?=>].*?)=?$/D', $value, $match) === 1
+            ? [(int) $match[1] => $match[2]]
+            : [];
     }
 
     /**
@@ -604,12 +666,16 @@ final class Project
      */
     private static function readYaml(string $file): array
     {
-        if (!\is_file($file)) {
-            return [];
-        }
+        return \is_file($file) ? self::parseYaml((string) \file_get_contents($file)) : [];
+    }
 
+    /**
+     * @return array<array-key, mixed>
+     */
+    private static function parseYaml(string $text): array
+    {
         try {
-            return self::arrayOrEmpty(Yaml::parse((string) \file_get_contents($file), Yaml::PARSE_CUSTOM_TAGS));
+            return self::arrayOrEmpty(Yaml::parse($text, Yaml::PARSE_CUSTOM_TAGS));
         } catch (ParseException) {
             return [];
         }

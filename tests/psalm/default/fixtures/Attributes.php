@@ -67,6 +67,17 @@ function urls(Request $request): void
     // Core drops the keys, so the first item decides the scheme
     $link['href'] = ['https://example.com/', $url];
     $link['href '] = $url; // error: TaintedUrlScheme "Detected tainted URL scheme"
+    templated([$url]);
+}
+
+/**
+ * @template T of array<string>
+ * @param T $urls
+ */
+function templated(array $urls): void
+{
+    $link = new Attribute();
+    $link['href'] = $urls;
 }
 
 function others(Connection $database, Request $request): void

@@ -41,8 +41,7 @@ final class AttributeUrls implements AfterMethodCallAnalysisInterface
         $value = $arguments[1] ?? $arguments['value'] ?? null;
         $types = $source->getNodeTypeProvider();
         $name_type = $name === null ? null : $types->getType($name);
-        // Core drops the keys of an array, so which item decides the scheme is unknown
-        if ($value === null || $name_type?->allStringLiterals() !== true || $types->getType($value)?->hasArray()) {
+        if ($value === null || $name_type?->allStringLiterals() !== true) {
             return;
         }
 
@@ -53,7 +52,9 @@ final class AttributeUrls implements AfterMethodCallAnalysisInterface
             }
         }
 
-        $nodes = $types->getType($value)->parent_nodes ?? [];
+        // Core drops the keys of an array, so which item decides the scheme is unknown. A template may be an array
+        $type = $types->getType($value);
+        $nodes = $type?->hasArray() || $type?->hasTemplate() ? [] : $type->parent_nodes ?? [];
         $sink = $nodes === [] ? null
             : $codebase->addTaintSink('drupal:attribute-url', new CodeLocation($source, $value), TaintKind::INPUT_URL_SCHEME);
         if ($sink !== null) {

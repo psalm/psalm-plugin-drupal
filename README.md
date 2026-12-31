@@ -102,9 +102,10 @@ These count as used:
 
 - classes and methods that a YAML file of a module names
 - plugins, entities, render elements and Drush commands, by their namespace
-- routes and console commands, by their attribute
-- hooks with `#[Hook]`, on a class or a method, and the methods of event subscribers
-- callbacks such as `'::submitForm'` and `[static::class, 'process']`
+- routes and console commands, by their attribute. The parameters of a controller are still reported.
+- hooks with `#[Hook]`, on a class or a method, with their parameters, and the methods of event subscribers
+- callbacks such as `'::submitForm'` and `[static::class, 'process']`, with their parameters
+- the parameters of a function whose docblock starts with `Implements hook_...()`
 - the properties of plugin attributes, plugin annotations and validation constraints, and those that `config_export` of a configuration entity names
 
 ## Limitations

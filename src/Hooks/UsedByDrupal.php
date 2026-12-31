@@ -95,6 +95,36 @@ final class UsedByDrupal implements AfterCodebasePopulatedInterface
         }
     }
 
+    /**
+     * The methods of a class that are hooks, by a #[Hook] on the class or on the method
+     *
+     * @return list<string> an empty string for the __invoke() of a #[Hook] on a class that names no method
+     */
+    public static function getHookMethods(Codebase $codebase, ClassLikeStorage $storage): array
+    {
+        $methods = [];
+        foreach ($storage->attributes as $attribute) {
+            if (self::isInstanceOf($codebase, \strtolower($attribute->fq_class_name), self::HOOK)) {
+                $method = self::getHookMethod($codebase, $attribute);
+                if ($method !== null) {
+                    $methods[] = $method;
+                }
+            }
+        }
+
+        // With the methods of traits and parents, which core also finds on the class
+        foreach ($storage->declaring_method_ids as $name => $method_id) {
+            $declaring_storage = $codebase->classlike_storage_provider->get($method_id->fq_class_name);
+            foreach ($declaring_storage->methods[$method_id->method_name]->attributes ?? [] as $attribute) {
+                if (self::isInstanceOf($codebase, \strtolower($attribute->fq_class_name), self::HOOK)) {
+                    $methods[] = $name;
+                }
+            }
+        }
+
+        return $methods;
+    }
+
     private static function referenceClass(Codebase $codebase, ClassLikeStorage $storage, string $file): void
     {
         $namespace = \explode('\\', $storage->name);
@@ -123,27 +153,22 @@ final class UsedByDrupal implements AfterCodebasePopulatedInterface
                     && self::isInstanceOf($codebase, $attribute_name, self::ROUTE))
             ) {
                 self::referenceCreation($codebase, $storage->name, $info);
-            } elseif (self::isInstanceOf($codebase, $attribute_name, self::HOOK)) {
-                // Without a method it is __invoke(), which Psalm does not report
-                $method = self::getHookMethod($codebase, $attribute);
-                if ($method !== null) {
-                    $codebase->methodExists($storage->name . '::' . $method, source_file_path: $info);
-                }
             }
         }
 
-        // With the methods of traits and parents, which core also finds on the class
-        foreach ($storage->declaring_method_ids as $name => $method_id) {
+        foreach (self::getHookMethods($codebase, $storage) as $method) {
+            // Not the implicit __invoke(): core discovers such a class only in the Hook namespace, see DISCOVERED
+            if ($method !== '') {
+                $codebase->methodExists($storage->name . '::' . $method, source_file_path: $info);
+            }
+        }
+
+        // With the methods of traits and parents, which core also finds on the class. Core does not read those of a form.
+        foreach ($kind === 'Controller' ? $storage->declaring_method_ids : [] as $name => $method_id) {
             $declaring_storage = $codebase->classlike_storage_provider->get($method_id->fq_class_name);
             foreach ($declaring_storage->methods[$method_id->method_name]->attributes ?? [] as $attribute) {
-                $attribute_name = \strtolower($attribute->fq_class_name);
-                // Core does not read the methods of a form
-                $is_route = $kind === 'Controller' && self::isInstanceOf($codebase, $attribute_name, self::ROUTE);
-                if ($is_route) {
+                if (self::isInstanceOf($codebase, \strtolower($attribute->fq_class_name), self::ROUTE)) {
                     self::referenceCreation($codebase, $storage->name, $info);
-                }
-
-                if ($is_route || self::isInstanceOf($codebase, $attribute_name, self::HOOK)) {
                     $codebase->methodExists($storage->name . '::' . $name, source_file_path: $info);
                 }
             }
@@ -228,7 +253,7 @@ final class UsedByDrupal implements AfterCodebasePopulatedInterface
                 && isset($codebase->classlike_storage_provider->get($attribute_name)->parent_classes[$class]));
     }
 
-    /** The method that a #[Hook] on a class names */
+    /** The method that a #[Hook] on a class names, null if Psalm does not know the name */
     private static function getHookMethod(Codebase $codebase, AttributeStorage $attribute): ?string
     {
         foreach ($attribute->args as $position => $argument) {
@@ -239,7 +264,7 @@ final class UsedByDrupal implements AfterCodebasePopulatedInterface
             }
         }
 
-        return null;
+        return '';
     }
 
     /**

@@ -22,7 +22,8 @@ jobs:
           - { php: '8.3', dependencies: lowest, command: test }
           # ... with the newest Drupal 11: Drupal 12 needs PHP 8.5, so PHP 8.4 does not get it ...
           - { php: '8.4', dependencies: highest, command: check }
-          # ... and with the newest of all, Drupal 12. A `check` row also lets Psalm analyze the code of the plugin.
+          # ... and with the newest of all, where the update below asks for Drupal 12, so that it cannot fall back to 11.
+          # A `check` row also lets Psalm analyze the code of the plugin.
           - { php: '8.6', dependencies: highest, command: check }
     steps:
       - uses: actions/checkout@v7
@@ -32,7 +33,7 @@ jobs:
           php-version: ${{ matrix.php }}
           coverage: none
 
-      - run: composer update --no-interaction --no-progress ${{ matrix.dependencies == 'lowest' && '--prefer-lowest --prefer-stable' || '' }}
+      - run: composer update --no-interaction --no-progress ${{ matrix.dependencies == 'lowest' && '--prefer-lowest --prefer-stable' || matrix.php == '8.6' && '--with drupal/core:^12.0' || '' }}
 
       # The same command as on your machine. Another CI service needs only these two lines.
       - run: composer ${{ matrix.command }}

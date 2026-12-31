@@ -121,3 +121,5 @@ composer check   # code style, Psalm on the plugin itself, then the fixtures in 
 ```
 
 A nightly workflow also runs `composer check` against the development branches of Psalm and Drupal, and opens an issue when it fails, so that a break shows up before their release.
+
+`bin/ci/install-smoke.sh 12` runs the installation steps above in a fresh Drupal 12 project, and it takes the major version of Drupal as its argument.

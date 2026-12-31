@@ -1,0 +1,6 @@
+smoke.report:
+  path: '/smoke/{type}'
+  defaults:
+    _controller: '\Drupal\smoke\Report::build'
+  requirements:
+    _permission: 'access content'

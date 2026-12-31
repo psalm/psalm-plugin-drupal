@@ -1,0 +1,3 @@
+services:
+  smoke.report:
+    class: Drupal\smoke\Report

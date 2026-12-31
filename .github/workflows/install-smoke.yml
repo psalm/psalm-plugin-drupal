@@ -1,0 +1,41 @@
+name: Install smoke
+
+# The steps of "Installation" in README.md give a working plugin in a fresh Drupal project.
+
+on:
+  pull_request: null
+  push:
+    branches: [master]
+
+permissions:
+  contents: read
+
+concurrency:
+  # A push to master gets its own group, so that only superseded runs of a PR are cancelled.
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  install-smoke:
+    name: Install in Drupal ${{ matrix.drupal }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { drupal: '11', php: '8.4' }
+          - { drupal: '12', php: '8.5' }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
+        with:
+          php-version: ${{ matrix.php }}
+          coverage: none
+
+      - run: bin/ci/install-smoke.sh "$DRUPAL"
+        env:
+          DRUPAL: ${{ matrix.drupal }}

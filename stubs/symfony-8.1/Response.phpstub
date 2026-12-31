@@ -1,0 +1,14 @@
+<?php
+
+namespace Symfony\Component\HttpFoundation;
+
+/**
+ * Since Symfony 8.1, the headers may also be the object that holds them
+ */
+class Response
+{
+    /**
+     * @psalm-taint-sink html $content
+     */
+    public function __construct(?string $content = '', int $status = 200, array|ResponseHeaderBag $headers = []) {}
+}

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Psalm\DrupalPlugin;
 
+use Composer\InstalledVersions;
 use Psalm\DrupalPlugin\Entity\EntityTypes;
 use Psalm\Internal\Analyzer\FileAnalyzer;
 use Psalm\Internal\Scanner\FileScanner;
@@ -49,6 +50,14 @@ final class Plugin implements PluginEntryPointInterface, PluginFileExtensionsInt
 
         foreach (Project::glob(__DIR__ . '/../stubs/*.phpstub') as $stub) {
             $registration->addStubFile($stub);
+        }
+
+        // Registered last, so that it wins. Older releases throw a TypeError for the type that it allows.
+        if (
+            InstalledVersions::isInstalled('symfony/http-foundation')
+            && \version_compare((string) InstalledVersions::getVersion('symfony/http-foundation'), '8.1', '>=')
+        ) {
+            $registration->addStubFile(__DIR__ . '/../stubs/symfony-8.1/Response.phpstub');
         }
 
         $entity_types = EntityTypes::read($project);

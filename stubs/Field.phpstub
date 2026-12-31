@@ -20,3 +20,20 @@ interface EntityReferenceFieldItemListInterface extends FieldItemListInterface
 class EntityReferenceFieldItemList extends FieldItemList implements EntityReferenceFieldItemListInterface
 {
 }
+
+namespace Drupal\Core\TypedData\Plugin\DataType;
+
+/**
+ * Since Drupal 12, core documents the items of the iterator as TypedDataInterface, which hides the class of the items.
+ *
+ * @template T of \Drupal\Core\TypedData\TypedDataInterface
+ * @implements \IteratorAggregate<int, T>
+ * @implements \Drupal\Core\TypedData\ListInterface<T>
+ */
+class ItemList extends \Drupal\Core\TypedData\TypedData implements \IteratorAggregate, \Drupal\Core\TypedData\ListInterface
+{
+    /**
+     * @return \ArrayIterator<int, T>
+     */
+    public function getIterator(): \ArrayIterator {}
+}

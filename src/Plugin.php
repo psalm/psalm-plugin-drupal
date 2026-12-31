@@ -94,7 +94,7 @@ final class Plugin implements
             $registration->registerHooksFromClass($handler);
         }
 
-        // Drupal includes these files itself, so their functions and constants are known everywhere
+        // Drupal and Drush include these files themselves, so their functions and constants are known everywhere
         $codebase = $registration->codebase;
         $codebase->all_functions_global = true;
         $codebase->all_constants_global = true;

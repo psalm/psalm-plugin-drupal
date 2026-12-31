@@ -16,6 +16,8 @@ use Psalm\Plugin\EventHandler\Event\BeforeAddIssueEvent;
  * if a plugin says so of a property that is written to.
  *
  * @todo-by https://github.com/vimeo/psalm/pull/19042 remove this class once a Psalm release has it and https://github.com/vimeo/psalm/pull/19036, and require that release in composer.json
+ * Before that, the existence provider must cover each `@property` of an interface, such as
+ * FieldItemListInterface::$value, which isMagic() leaves out. Else the filtering of these stays.
  */
 final class MagicFieldIssues implements BeforeAddIssueInterface
 {

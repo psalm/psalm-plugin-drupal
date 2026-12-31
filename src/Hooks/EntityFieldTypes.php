@@ -125,7 +125,8 @@ final class EntityFieldTypes implements
     {
         // Psalm looks for the declaration of a property that exists when code writes to it, and also after it asked
         // without a source, and it crashes without one. __set() is enough for a write.
-        // @todo-by https://github.com/vimeo/psalm/pull/19042 remove the isReadMode() and getSource() conditions once a Psalm release has it and https://github.com/vimeo/psalm/pull/19036
+        // @todo-by https://github.com/vimeo/psalm/pull/19042 remove the isReadMode() and getSource() conditions, isPropertyVisible() and PropertyVisibilityProviderInterface once a Psalm release has it and https://github.com/vimeo/psalm/pull/19036
+        // getPropertyType() still answers for reads only.
         return $event->isReadMode()
             && $event->getSource() !== null
             && self::isMagic($event->getFqClasslikeName(), $event->getPropertyName())

@@ -11,6 +11,7 @@ use Drupal\Core\Form\FormStateInterface;
 use Drupal\Core\StringTranslation\PluralTranslatableMarkup;
 use Drupal\Core\StringTranslation\StringTranslationTrait;
 use Drupal\Core\StringTranslation\TranslatableMarkup;
+use Drupal\Core\StringTranslation\TranslationInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -104,6 +105,25 @@ final class Fixed
     }
 }
 
+/** A service that the translation service is injected into */
+final class Service
+{
+    public function __construct(private TranslationInterface $translation, private Connection $database, private Request $request)
+    {
+    }
+
+    public function translated(): void
+    {
+        $name = $this->request->query->getString('name');
+        new Response((string) $this->translation->translate($name)); // error: TaintedHtml "Detected tainted HTML"
+        new Response((string) $this->translation->formatPlural(2, '1 item', $name)); // error: TaintedHtml "Detected tainted HTML"
+        $this->database->query('SELECT ' . $this->translation->translate('@name', ['@name' => $name])); // error: TaintedSql "Detected tainted SQL"
+        $this->database->query('SELECT ' . $this->translation->formatPlural(2, '1 @name', '@name items', ['@name' => $name])); // error: TaintedSql "Detected tainted SQL"
+        $this->database->query('SELECT ' . $this->translation->translate('Name'));
+        $this->database->query('SELECT ' . $this->translation->formatPlural(2, '1 item', '@count items'));
+    }
+}
+
 final class Texts extends Translating
 {
     public function __construct(private Connection $database, private Request $request)
@@ -155,6 +175,8 @@ final class Texts extends Translating
         $text = $this->t($this->request->query->getString('text'));
         new Response((string) $this->t('@text', ['@text' => $text])); // error: TaintedHtml "Detected tainted HTML"
         new Response((string) $this->t(':text', [':text' => $text]));
+        new Response((string) $this->t('%name', ['%name' => $text])); // error: TaintedHtml "Detected tainted HTML"
+        new Response((string) $this->t('%name', ['%name' => $this->request->query->getString('text')]));
     }
 
     /** Core does not print these, or what it does with them is not known */

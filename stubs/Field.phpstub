@@ -23,6 +23,8 @@ class EntityReferenceFieldItemList extends FieldItemList implements EntityRefere
 
 namespace Drupal\Core\TypedData\Plugin\DataType;
 
+// @todo-by 2027-06-01 remove ItemList if core is fixed: https://github.com/psalm/psalm-plugin-drupal/issues/36
+// The type comes from https://www.drupal.org/node/3569674
 /**
  * Since Drupal 12, core documents the items of the iterator as TypedDataInterface, which hides the class of the items.
  *

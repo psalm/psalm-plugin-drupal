@@ -7,6 +7,7 @@
     "php": "^8.3",
     "ext-simplexml": "*",
     "composer-runtime-api": "^2.2",
+    "composer/semver": "^3.0",
     "nikic/php-parser": "^5.0",
     "psalm/psalm-plugin-api": "^0.5.9",
     "symfony/yaml": "^6.4 || ^7.0 || ^8.0",

@@ -10,6 +10,8 @@ services:
   example.report:
     class: Drupal\example\Controller\ReportServiceController
   example.report_alias: '@example.report'
+  example.shared_editor_form:
+    class: Drupal\example\Form\SharedEditorForm
   Drupal\example\Controller\NamedController:
     class: Drupal\example\Controller\OtherController
   example.deprecated:

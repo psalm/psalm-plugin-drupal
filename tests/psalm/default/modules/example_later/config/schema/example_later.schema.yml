@@ -1,0 +1,4 @@
+example.twice:
+  type: config_object
+  mapping:
+    key: {type: integer}

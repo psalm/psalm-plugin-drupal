@@ -36,6 +36,7 @@ final class Plugin implements
         Hooks\CallbackReferences::class,
         Hooks\UsedByDrupal::class,
         Hooks\EntityStorageTypes::class,
+        Hooks\EntityQueries::class,
         Hooks\EntityFieldTypes::class,
         Hooks\MagicFieldIssues::class,
         Hooks\MarkupConcatenation::class,

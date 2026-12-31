@@ -8,6 +8,7 @@ use Drupal\Component\Utility\Html;
 use Drupal\Component\Utility\Xss;
 use Drupal\Core\Database\Connection;
 use Drupal\Core\Database\Query\Update;
+use Drupal\Core\Entity\Query\QueryInterface;
 use Drupal\Core\File\FileSystemInterface;
 use Drupal\Core\Render\Markup;
 use Drupal\Core\Routing\TrustedRedirectResponse;
@@ -32,6 +33,28 @@ function database(Connection $database, Request $request): void
     $database->update('users')->expression('score', $select);
     $database->merge('users')->expression('score', "score + $name"); // error: TaintedSql "Detected tainted SQL"
     $database->merge('users')->expression('score', 'score + :score', [':score' => $name]);
+}
+
+/**
+ * @psalm-flow ($type) -> return
+ */
+function ownQuery(string $type): QueryInterface
+{
+    return \Drupal::entityQuery($type);
+}
+
+/** @return array<string, mixed> */
+function entityQueries(Connection $database, Request $request): array
+{
+    $name = $request->query->getString('name');
+    $query = \Drupal::entityQuery('user')->condition('name', $name);
+    $database->query(\serialize($query->execute()));
+
+    // The type of the variable changes, but not where its value comes from
+    $query = ownQuery($name);
+    $query->accessCheck(TRUE)->count();
+
+    return ['#type' => 'inline_template', '#template' => $query]; // error: TaintedEval "Detected tainted code passed to eval or similar"
 }
 
 /** The stub keeps the properties that the constructor sets */

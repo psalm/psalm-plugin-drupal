@@ -69,6 +69,10 @@ final class EntityStorageTypes implements MethodReturnTypeProviderInterface
         }
 
         $method = $event->getMethodNameLowercase();
+        if ($method === 'getquery' || $method === 'getaggregatequery') {
+            return self::getQuery($event);
+        }
+
         $is_list = \in_array($method, ['loadmultiple', 'loadbyproperties', 'loadmultiplerevisions'], true);
         $is_nullable = \in_array($method, ['load', 'loadunchanged', 'loadrevision', 'loadrevisionunchanged'], true);
         if (!$is_list && !$is_nullable && $method !== 'create') {
@@ -85,6 +89,29 @@ final class EntityStorageTypes implements MethodReturnTypeProviderInterface
             $is_nullable => new Union([$entity, new TNull()]),
             default => new Union([$entity]),
         };
+    }
+
+    /**
+     * The type that the stub gives to the method of \Drupal. A stub of this method would also be checked against a class
+     * that overrides it, and that one may return any query.
+     */
+    private static function getQuery(MethodReturnTypeProviderEvent $event): ?Union
+    {
+        $method = $event->getMethodNameLowercase();
+        $codebase = $event->getSource()->getCodebase();
+        $declaring = $codebase->getDeclaringMethodId($event->getFqClasslikeName() . '::' . $method);
+        if ($declaring !== 'Drupal\Core\Entity\EntityStorageInterface::' . $method
+            && $declaring !== 'Drupal\Core\Entity\EntityStorageBase::' . $method
+        ) {
+            return null;
+        }
+
+        $class = null;
+
+        return $codebase->getMethodReturnType(
+            $method === 'getquery' ? 'Drupal::entityquery' : 'Drupal::entityqueryaggregate',
+            $class,
+        );
     }
 
     private static function getStorage(MethodReturnTypeProviderEvent $event): ?Union

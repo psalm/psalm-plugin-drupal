@@ -86,6 +86,18 @@ A number is `int|string` because Drupal lets the database return numbers as stri
 
 Psalm knows a field if the entity class defines it in `baseFieldDefinitions()`, or if a `field.storage.*.yml` file does.
 
+The result of an entity query is an array of ids, or an `int` after `count()`:
+
+```php
+$query = \Drupal::entityQuery('node')->accessCheck(TRUE);
+$ids = $query->execute();   // array<int|string, string>
+
+$query->count();
+$total = $query->execute(); // int
+```
+
+The same holds for `$storage->getQuery()`. The result of an aggregate query is a list of rows, or an `int` after `count()`.
+
 ### Taint analysis
 
 | Input | Not input |
@@ -124,6 +136,7 @@ These count as used:
 - `hook_entity_type_alter()` and service providers can replace a class. The plugin gives the class of the definition.
 - `getLinkTemplate('edit-form')` stays `string|false` after the check, because Psalm does not track a literal name with a separator such as `-`.
 - A comparison of `id()` with `null` can be wrongly reported as impossible when the result of `isNew()` was saved in a variable before the entity changed, or when a configuration entity was made with `new` and not with `create()`.
+- The result of an entity query stays `array<int|string, string>|int` if other code may call `count()` on the query, for example after you pass it to a function or keep it in a property. For a parameter with the type `QueryInterface` it stays `array|int`, as Drupal declares it. A call of `count()` in the same function makes it an `int`.
 - Stored XSS is not found, because stored content is no input.
 - Keys that are assigned later, such as `$build['#pre_render'][] = $x`, are not checked.
 - A form whose route only has `_entity_access` or `_custom_access` counts as a form for visitors.

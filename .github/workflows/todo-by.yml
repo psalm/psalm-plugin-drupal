@@ -1,6 +1,6 @@
 name: todo-by
 
-# Fails once the issue or pull request of a `@todo-by <URL>` comment is closed, so the workaround gets removed.
+# Fails once a `@todo-by` comment comes due (its GitHub issue closes or its date passes), so the workaround gets removed.
 # Not on pull requests: they would fail for a reason that has nothing to do with them.
 # https://github.com/alies-dev/todo-by
 

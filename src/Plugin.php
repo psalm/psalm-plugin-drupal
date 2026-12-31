@@ -6,6 +6,7 @@ namespace Psalm\DrupalPlugin;
 
 use Composer\InstalledVersions;
 use Composer\Semver\VersionParser;
+use Psalm\DrupalPlugin\Config\ConfigSchema;
 use Psalm\DrupalPlugin\Entity\EntityTypes;
 use Psalm\Internal\Analyzer\FileAnalyzer;
 use Psalm\Internal\Scanner\FileScanner;
@@ -38,6 +39,7 @@ final class Plugin implements
         Hooks\UsedByDrupal::class,
         Hooks\EntityStorageTypes::class,
         Hooks\EntityFieldTypes::class,
+        Hooks\ConfigTypes::class,
         Hooks\MagicFieldIssues::class,
         Hooks\MarkupConcatenation::class,
         Hooks\AssertedResults::class,
@@ -85,6 +87,7 @@ final class Plugin implements
         Hooks\EntityStorageTypes::configure($entity_types);
         Hooks\EntityFieldTypes::configure($entity_types, $registration->codebase);
         Hooks\AssertedResults::configure($entity_types);
+        Hooks\ConfigTypes::configure(new ConfigSchema($project));
 
         foreach (self::HANDLERS as $handler) {
             \class_exists($handler); // Psalm only registers a class that is already loaded

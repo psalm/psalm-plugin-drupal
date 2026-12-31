@@ -235,11 +235,8 @@ final class Project
 
         $routes = [];
         foreach ($this->extensions as $name => $directory) {
-            /** @var mixed $route */
-            foreach (self::readYaml("$directory/$name.routing.yml") as $route) {
-                if (\is_array($route)) {
-                    $routes[] = $route;
-                }
+            foreach (\array_filter(self::readYaml("$directory/$name.routing.yml"), \is_array(...)) as $route) {
+                $routes[] = $route;
             }
         }
 
@@ -275,9 +272,9 @@ final class Project
 
         $restricted = [];
         foreach ($this->extensions as $name => $directory) {
-            /** @var mixed $definition */
-            foreach (self::readYaml("$directory/$name.permissions.yml") as $permission => $definition) {
-                if (\is_array($definition) && ($definition['restrict access'] ?? false) === true) {
+            $definitions = \array_filter(self::readYaml("$directory/$name.permissions.yml"), \is_array(...));
+            foreach ($definitions as $permission => $definition) {
+                if (($definition['restrict access'] ?? false) === true) {
                     $restricted[] = (string) $permission;
                 }
             }
@@ -425,15 +422,15 @@ final class Project
             return null;
         }
 
-        /** @var mixed $definition */
-        $definition = $definitions[$id];
-        if (\is_string($definition)) {
-            return \str_starts_with($definition, '@')
-                ? self::resolveClass($definitions, \substr($definition, 1), $depth + 1)
+        $reference = self::getString($definitions, $id);
+        if ($reference !== null) {
+            return \str_starts_with($reference, '@')
+                ? self::resolveClass($definitions, \substr($reference, 1), $depth + 1)
                 : null;
         }
 
-        if (\is_array($definition)) {
+        $definition = self::getArray($definitions, $id);
+        if ($definition !== null) {
             $alias = self::getString($definition, 'alias');
             if ($alias !== null) {
                 return self::resolveClass($definitions, \ltrim($alias, '@'), $depth + 1);
@@ -464,13 +461,18 @@ final class Project
         }
 
         try {
-            /** @var mixed $data */
-            $data = Yaml::parse((string) \file_get_contents($file), Yaml::PARSE_CUSTOM_TAGS);
+            return self::arrayOrEmpty(Yaml::parse((string) \file_get_contents($file), Yaml::PARSE_CUSTOM_TAGS));
         } catch (ParseException) {
             return [];
         }
+    }
 
-        return \is_array($data) ? $data : [];
+    /**
+     * @return array<array-key, mixed>
+     */
+    private static function arrayOrEmpty(mixed $value): array
+    {
+        return \is_array($value) ? $value : [];
     }
 
     private static function findCore(string $base_dir, ?string $root): ?string

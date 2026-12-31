@@ -1,6 +1,7 @@
 <?xml version="1.0"?>
 <psalm
     errorLevel="1"
+    minTypeCoverage="100"
     findUnusedCode="true"
     findUnusedPsalmSuppress="true"
     loadLibraryPlugins="false"

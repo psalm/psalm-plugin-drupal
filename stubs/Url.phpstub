@@ -1,0 +1,53 @@
+<?php
+
+namespace Drupal\Core;
+
+use Drupal\Core\Security\TrustedCallbackInterface;
+
+class Url implements TrustedCallbackInterface
+{
+    /**
+     * @template TCollectMetadata as bool
+     * @param TCollectMetadata $collect_bubbleable_metadata
+     * @return (TCollectMetadata is true ? GeneratedUrl : string)
+     */
+    public function toString($collect_bubbleable_metadata = false) {}
+}
+
+namespace Drupal\Core\Routing;
+
+use Drupal\Core\GeneratedUrl;
+use Symfony\Component\Routing\Generator\UrlGeneratorInterface as SymfonyUrlGeneratorInterface;
+
+interface UrlGeneratorInterface extends SymfonyUrlGeneratorInterface
+{
+    /**
+     * @template TCollectMetadata as bool
+     * @param TCollectMetadata $collect_bubbleable_metadata
+     * @return (TCollectMetadata is true ? GeneratedUrl : string)
+     *
+     * @throws \Symfony\Component\Routing\Exception\RouteNotFoundException
+     * @throws \Symfony\Component\Routing\Exception\MissingMandatoryParametersException
+     * @throws \Symfony\Component\Routing\Exception\InvalidParameterException
+     *
+     * @internal
+     */
+    public function generateFromRoute(string $name, array $parameters = [], array $options = [], bool $collect_bubbleable_metadata = false);
+}
+
+namespace Drupal\Core\Utility;
+
+use Drupal\Core\GeneratedUrl;
+
+interface UnroutedUrlAssemblerInterface
+{
+    /**
+     * @template TCollectMetadata as bool
+     * @param string $uri
+     * @param TCollectMetadata $collect_bubbleable_metadata
+     * @return (TCollectMetadata is true ? GeneratedUrl : string)
+     *
+     * @throws \InvalidArgumentException
+     */
+    public function assemble($uri, array $options = [], $collect_bubbleable_metadata = false);
+}

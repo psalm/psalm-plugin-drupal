@@ -1,0 +1,3 @@
+services:
+  # A later module redefines the service of the example module
+  example.redefined: { class: Drupal\example\Greeter }

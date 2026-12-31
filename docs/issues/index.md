@@ -1,0 +1,36 @@
+# Issues
+
+These issues come from this plugin. By default, Psalm reports them as errors at [`errorLevel`](https://psalm.dev/docs/running_psalm/error_levels/) 1 and 2, and as information above that.
+
+| Issue | What is wrong |
+| --- | --- |
+| [`DeprecatedService`](DeprecatedService.md) | The service is deprecated, a later version can remove it. |
+
+## Silence an issue
+
+One call:
+
+```php
+/** @psalm-suppress DeprecatedService */
+$sender = \Drupal::service('shop.sender');
+```
+
+A directory, in `psalm.xml`. The issues of this plugin need `<PluginIssue>`:
+
+```xml
+<issueHandlers>
+    <PluginIssue name="DeprecatedService">
+        <errorLevel type="suppress">
+            <directory name="web/modules/custom/shop_legacy"/>
+        </errorLevel>
+    </PluginIssue>
+</issueHandlers>
+```
+
+The whole project:
+
+```xml
+<issueHandlers>
+    <PluginIssue name="DeprecatedService" errorLevel="suppress"/>
+</issueHandlers>
+```

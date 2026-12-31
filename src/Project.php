@@ -218,15 +218,16 @@ final class Project
     public static function getServiceReferences(string $text): array
     {
         // The parser gives no positions, so each reference carries its offset: `@foo` at offset 12 is parsed as
-        // `@12~foo`. `factory: foo:create` has no `@`.
-        $offsets = [];
+        // `@12~foo`. `factory: foo:create` has no `@`. The text does not have the separator, so none of its strings
+        // looks marked.
+        $mark = '~';
+        while (\str_contains($text, $mark)) {
+            $mark .= '~';
+        }
+
         $marked = \preg_replace_callback(
             '/@|\bfactory[\'"]?\s*:\s*[\'"]?\K(?=[\w.\\\\-]+:\w)/',
-            static function (array $match) use (&$offsets): string {
-                $offsets[$match[0][1]] = true;
-
-                return $match[0][0] . $match[0][1] . '~';
-            },
+            static fn(array $match): string => $match[0][0] . $match[0][1] . $mark,
             $text,
             flags: \PREG_OFFSET_CAPTURE,
         );
@@ -245,37 +246,41 @@ final class Project
                 $definition['properties'] ?? null,
                 self::getArray($definition, 'factory')[0] ?? null,
                 self::getArray($definition, 'configurator')[0] ?? null,
-            ]);
+            ], $mark);
             foreach (\array_filter(self::getArray($definition, 'calls') ?? [], \is_array(...)) as $call) {
                 $references += self::findReferences(
                     isset($call['method']) ? $call['arguments'] ?? null : $call[1] ?? null,
+                    $mark,
                 );
             }
 
-            if (\preg_match('/^(\d+)~([^:]+):[^:]+$/D', self::getString($definition, 'factory') ?? '', $match) === 1) {
+            $factory = self::getString($definition, 'factory') ?? '';
+            if (\preg_match('/^(\d+)' . $mark . '([^:]+):[^:]+$/D', $factory, $match) === 1) {
                 $references[(int) $match[1]] = $match[2];
             }
         }
 
-        // A string of the YAML file can look like a marked one
-        return \array_intersect_key($references, $offsets);
+        return $references;
     }
 
     /**
      * @return array<int, string>
      */
-    private static function findReferences(mixed $value): array
+    private static function findReferences(mixed $value, string $mark): array
     {
         if ($value instanceof TaggedValue) {
-            return $value->getTag() === 'service_closure' ? self::findReferences($value->getValue()) : [];
+            return $value->getTag() === 'service_closure' ? self::findReferences($value->getValue(), $mark) : [];
         }
 
         if (\is_array($value)) {
-            return \array_replace([], ...\array_map(self::findReferences(...), \array_values($value)));
+            return \array_replace([], ...\array_map(
+                static fn(mixed $item): array => self::findReferences($item, $mark),
+                \array_values($value),
+            ));
         }
 
         // `@@` starts a plain string, `@?` an optional reference and `@>` a closure. Drupal drops a `=` at the end.
-        return \is_string($value) && \preg_match('/^@(\d+)~>?([^@?=>].*?)=?$/D', $value, $match) === 1
+        return \is_string($value) && \preg_match('/^@(\d+)' . $mark . '>?([^@?=>].*?)=?$/D', $value, $match) === 1
             ? [(int) $match[1] => $match[2]]
             : [];
     }

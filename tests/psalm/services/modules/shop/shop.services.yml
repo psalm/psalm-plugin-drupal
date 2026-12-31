@@ -1,4 +1,4 @@
-# <?php // Psalm finds `error:` comments in PHP only, so each of them is in a PHP tag ?>
+# @ <?php // Psalm finds `error:` comments in PHP only, so each of them is in a PHP tag ?>
 parameters:
   shop.list: ['@shop.old']
 services:
@@ -42,4 +42,4 @@ services:
   shop.silent_alias: { alias: shop.new, arguments: ['@shop.old'] }
   shop.silent_strings: { factory: '@shop.old', configurator: '@shop.old' }
   # Not the offset that the plugin puts into a reference
-  shop.silent_offset: { factory: '1~shop.old:create' }
+  shop.silent_offset: { factory: '2~shop.old:create' }

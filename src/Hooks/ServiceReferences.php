@@ -59,13 +59,13 @@ final class ServiceReferences implements AfterCodebasePopulatedInterface
     }
 
     /**
-     * Whether the project has code of the module of a *.services.yml file. It may list the src directory alone, or a
-     * file such as `<name>.module` of a module without src.
+     * Whether the project has code of the module of a *.services.yml file. It may list the src or includes directory
+     * alone, or a file such as `<name>.module`.
      */
     private static function isAnalyzed(Config $config, string $file): bool
     {
         $directory = \dirname($file) . \DIRECTORY_SEPARATOR;
-        $paths = [$file, $directory . 'src' . \DIRECTORY_SEPARATOR];
+        $paths = [$file, $directory . 'src' . \DIRECTORY_SEPARATOR, $directory . 'includes' . \DIRECTORY_SEPARATOR];
         foreach (Plugin::FILE_EXTENSIONS as $extension) {
             $paths[] = $directory . \basename($file, 'services.yml') . $extension;
         }

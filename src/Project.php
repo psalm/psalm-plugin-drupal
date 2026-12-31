@@ -34,6 +34,9 @@ final class Project
     /** @var array<string, string>|null service id => class */
     private ?array $services = null;
 
+    /** @var array<string, string> service id or alias => why it is deprecated */
+    private array $deprecations = [];
+
     /** @var array<string, array<array-key, mixed>>|null routing file => its content */
     private ?array $routing = null;
 
@@ -162,9 +165,28 @@ final class Project
             if ($class !== null) {
                 $classes[$id] = $class;
             }
+
+            // The container knows an alias and the service at the end of its chain, not the aliases in between
+            $target = self::resolveAlias($definitions, $id);
+            $deprecation = $target === null
+                ? null
+                : self::getDeprecation($definitions, $id) ?? self::getDeprecation($definitions, $target);
+            if ($deprecation !== null) {
+                $this->deprecations[$id] = $deprecation;
+            }
         }
 
         return $this->services = $classes;
+    }
+
+    /**
+     * The message of the deprecation of a service or an alias, null if it is not deprecated
+     */
+    public function getServiceDeprecation(string $id): ?string
+    {
+        $this->getServices();
+
+        return $this->deprecations[$id] ?? null;
     }
 
     /**
@@ -461,6 +483,44 @@ final class Project
         }
 
         return $methods;
+    }
+
+    /**
+     * @param array<array-key, mixed> $definitions
+     * @return string|null the service at the end of the chain of aliases, the id itself if it is no alias, null for a
+     *     cycle, which the container does not build
+     */
+    private static function resolveAlias(array $definitions, string $id): ?string
+    {
+        $seen = [];
+        while (!isset($seen[$id])) {
+            $seen[$id] = true;
+            $short = self::getString($definitions, $id) ?? '';
+            $alias = \str_starts_with($short, '@')
+                ? \substr($short, 1)
+                : self::getString(self::getArray($definitions, $id) ?? [], 'alias');
+            if ($alias === null) {
+                return $id;
+            }
+
+            $id = $alias;
+        }
+
+        return null;
+    }
+
+    /**
+     * Not inherited from `parent`: the container of Drupal reads the deprecations before it copies them to a child.
+     *
+     * @param array<array-key, mixed> $definitions
+     */
+    private static function getDeprecation(array $definitions, string $id): ?string
+    {
+        $definition = self::getArray($definitions, $id) ?? [];
+        $message = self::getString($definition, 'deprecated')
+            ?? self::getString(self::getArray($definition, 'deprecated') ?? [], 'message');
+
+        return $message === null || $message === '' ? null : \str_replace(['%service_id%', '%alias_id%'], $id, $message);
     }
 
     /**

@@ -58,6 +58,7 @@ The plugin looks for Drupal in the directory of `psalm.xml`, in `web`, `docroot`
 - Finds the classes of modules, profiles and themes, which Composer does not autoload.
 - Knows the functions and constants of `core/includes` and of `.module`, `.install`, `.profile` and `.theme` files.
 - Gives `\Drupal::service('renderer')` and `$container->get('renderer')` the class from `*.services.yml`, also through `alias` and `parent`.
+- Reports [`DeprecatedService`](docs/issues/DeprecatedService.md) when these two calls ask for a service or an alias that `*.services.yml` marks as deprecated. See [all issues of the plugin](docs/issues/index.md).
 - Knows that `Url::toString()`, `generateFromRoute()` of the URL generator and `assemble()` of the unrouted URL assembler return a `string`, and a `GeneratedUrl` only if you ask for the metadata.
 - Allows translated text and other Drupal markup to be joined with strings using `.` and `.=`.
 - Reads the entity types and field types of core, contributed and custom modules:
@@ -124,7 +125,7 @@ Report a vulnerability in a module to the [Drupal Security Team](https://www.dru
 ```shell
 composer install
 composer cs      # fix the code style of the plugin
-composer check   # composer.json, code style, dependencies, types with Psalm, fixtures in tests/psalm
+composer check   # composer.json, code style, dependencies, docs of the issues, types with Psalm, fixtures in tests/psalm
 ```
 
 A nightly workflow also runs `composer check` against the development branches of Psalm and Drupal, and opens an issue when it fails, so that a break shows up before their release.

@@ -72,11 +72,11 @@ final class InitialConfig
                 $ignored[] = "$directory/contrib";
             }
             $init->addProjectFiles([$path]);
-            $is_named = self::hasPathIn($named, $directory);
-            $has_own_code = $has_own_code || $is_named;
+            $named_here = \array_filter($named, static fn(string $name): bool => \str_starts_with($name, "$directory/"));
+            $has_own_code = $has_own_code || $named_here !== [];
             // Psalm refuses to ignore a part of a directory that the user or composer.json names, and then drops all
             // changes of the plugin
-            if (!$is_named) {
+            if ($named_here === []) {
                 $ignored[] = "$path/**/tests";
                 $init->addIgnoreFiles($ignored);
             }
@@ -122,11 +122,10 @@ final class InitialConfig
     {
         $named = [];
         foreach ($init->xml->projectFiles->directory ?? [] as $path) {
-            $name = self::getName($path);
-            if ($name === '.') {
-                return;
-            }
-            $named[] = "$name/";
+            $named[] = self::getName($path) . '/';
+        }
+        if (\in_array('./', $named, true)) {
+            return;
         }
 
         // Submodules are in modules/, or directly in the repository as in Metatag and Devel
@@ -138,16 +137,20 @@ final class InitialConfig
         }
         $init->addProjectFiles(['src', 'includes', ...\array_values($submodules), ...$files]);
 
-        // Psalm refuses to ignore a part of a directory that `--init` or composer.json names, but not of one that it
-        // guessed, which it does without src and without `autoload`
-        $file = "$dir/composer.json";
-        $composer = \is_file($file) ? (array) \json_decode((string) \file_get_contents($file), true) : [];
-        $autoload = (array) ($composer['autoload'] ?? []);
-        $is_guessed = !\is_dir("$dir/src") && !\array_key_exists('psr-4', $autoload)
-            && !\array_key_exists('psr-0', $autoload);
         foreach ($submodules as $directory) {
-            if ($is_guessed || !self::hasPathIn($named, $directory)) {
+            // A guess of Psalm is one segment, so a deeper path was named, and Psalm refuses to ignore a part of it
+            $deeper = \array_filter($named, static fn(string $name): bool => $name !== "$directory/"
+                && \str_starts_with($name, "$directory/"));
+            if ($deeper === []) {
                 $init->addIgnoreFiles(["$directory/**/tests"]);
+                continue;
+            }
+            $literal = [...Project::glob("$dir/$directory/tests"), ...Project::glob("$dir/$directory/*/tests")];
+            foreach (\str_replace("$dir/", '', $literal) as $tests) {
+                if (\array_filter($named, static fn(string $name): bool => \str_starts_with($name, "$tests/")
+                    || \str_starts_with("$tests/", $name)) === []) {
+                    $init->addIgnoreFiles([$tests]);
+                }
             }
         }
     }
@@ -160,13 +163,5 @@ final class InitialConfig
         $name = \rtrim(\strtr((string) $path['name'], '\\', '/'), '/');
 
         return \str_starts_with($name, './') ? \substr($name, 2) : $name;
-    }
-
-    /**
-     * @param list<string> $named paths, each with a slash at its end
-     */
-    private static function hasPathIn(array $named, string $directory): bool
-    {
-        return \array_filter($named, static fn(string $name): bool => \str_starts_with($name, "$directory/")) !== [];
     }
 }

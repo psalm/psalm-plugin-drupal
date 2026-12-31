@@ -140,22 +140,24 @@ configDirectory config/common'
 written=$(config)
 [ "$written" = "$expected" ] || fail "init for Drupal in the project directory wrote: $written"
 
-# The repository of a module without src, where Psalm alone finds no code
-mkdir -p "$tmp/module/modules/example_ui/tests" "$tmp/module/example_top"
+# The repository of a module without src, whose composer.json names a part of a submodule
+mkdir -p "$tmp/module/modules/example_ui/src" "$tmp/module/modules/example_ui/tests" "$tmp/module/example_top"
 cd "$tmp/module"
 for extension in example modules/example_ui/example_ui example_top/example_top; do
     printf 'name: Example\ntype: module\n' >"$extension.info.yml"
 done
 echo '<?php' >example.module
-composer init --quiet --name=drupal/example
+echo '<?php' >modules/example_ui/src/ExampleUi.php
+composer init --quiet --name=drupal/example --autoload=modules/example_ui/src/
 composer config repositories.plugin "$repository"
 composer require --quiet --dev psalm/plugin-drupal:dev-master
 vendor/bin/psalm --init --error-level=1 || fail "init failed in the repository of a module"
-expected='source modules
+expected='source modules/example_ui/src
+source modules
 source example_top
 source example.module
 ignore vendor
-ignore modules/**/tests
+ignore modules/example_ui/tests
 ignore example_top/**/tests
 plugin Psalm\DrupalPlugin\Plugin'
 written=$(config)

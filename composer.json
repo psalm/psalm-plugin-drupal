@@ -16,7 +16,8 @@
   "require-dev": {
     "drupal/core": "^11.3 || ^12.0",
     "friendsofphp/php-cs-fixer": "^3.94",
-    "psalm/tester": "^0.2"
+    "psalm/tester": "^0.2",
+    "shipmonk/composer-dependency-analyser": "^1.8"
   },
   "autoload": {
     "psr-4": {
@@ -44,12 +45,15 @@
   "scripts": {
     "analyze": "psalm --no-progress",
     "check": [
+      "@composer validate --strict",
       "@cs:check",
+      "@deps",
       "@analyze",
       "@test"
     ],
     "cs": "php-cs-fixer fix --no-interaction --ansi --quiet",
     "cs:check": "php-cs-fixer fix --no-interaction --ansi --verbose --dry-run",
+    "deps": "composer-dependency-analyser",
     "test": "psalm-tester run"
   },
   "scripts-descriptions": {
@@ -57,6 +61,7 @@
     "check": "Everything CI runs.",
     "cs": "Fix the code style of the plugin with PHP-CS-Fixer.",
     "cs:check": "Check the code style of the plugin without changing files.",
+    "deps": "Check that src/ uses only the packages in require.",
     "test": "Run the fixtures in tests/psalm against the plugin."
   }
 }

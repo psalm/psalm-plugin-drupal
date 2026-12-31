@@ -6,6 +6,7 @@
 /.php-cs-fixer.php export-ignore
 /AGENTS.md export-ignore
 /bin export-ignore
+/composer-dependency-analyser.php export-ignore
 /psalm.xml export-ignore
 /tests export-ignore
 /todo-by.toml export-ignore

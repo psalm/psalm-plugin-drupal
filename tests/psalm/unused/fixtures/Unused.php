@@ -1,8 +1,12 @@
-<?php // Drupal calls what YAML, a namespace or a #[Hook] names, and nothing else
+<?php // Drupal calls what YAML, a namespace or an attribute names, and nothing else
 
 declare(strict_types=1);
 
 namespace Drupal\example\Controller {
+    use Drupal\example\Routing\AdminRoute;
+    use Symfony\Component\Console\Attribute\AsCommand;
+    use Symfony\Component\Routing\Attribute\Route;
+
     final class HelloController
     {
         public function hello(string $name): string
@@ -21,8 +25,55 @@ namespace Drupal\example\Controller {
         }
     }
 
+    final class AttributeController
+    {
+        #[Route(path: '/attribute', name: 'example.attribute')]
+        public function page(): string
+        {
+            return '';
+        }
+
+        #[AdminRoute(path: '/attribute/admin', name: 'example.attribute.admin')]
+        public function adminPage(): void
+        {
+        }
+
+        public function noRoute(): void // error: PossiblyUnusedMethod "AttributeController::noRoute"
+        {
+        }
+    }
+
     final class ForgottenController // error: UnusedClass "ForgottenController is never used"
     {
+    }
+
+    #[AsCommand(name: 'example:misplaced')]
+    final class MisplacedCommand // error: UnusedClass "MisplacedCommand is never used"
+    {
+    }
+}
+
+namespace Drupal\example\Form {
+    use Drupal\Core\Form\FormBase;
+    use Drupal\Core\Form\FormStateInterface;
+    use Symfony\Component\Routing\Attribute\Route;
+
+    #[Route(path: '/settings', name: 'example.settings')]
+    final class SettingsForm extends FormBase
+    {
+        public function getFormId(): string
+        {
+            return 'example_settings';
+        }
+
+        public function buildForm(array $form, FormStateInterface $form_state): array
+        {
+            return $form;
+        }
+
+        public function submitForm(array &$form, FormStateInterface $form_state): void
+        {
+        }
     }
 }
 
@@ -39,6 +90,47 @@ namespace Drupal\example\Hook {
         public function noHook(): void // error: PossiblyUnusedMethod "Cannot find any calls to method Drupal\example\Hook\ExampleHooks::noHook"
         {
         }
+    }
+
+    #[Hook('help', method: 'help')]
+    #[Hook('theme', 'theme')]
+    #[Hook('cron', method: self::TARGET)]
+    final class ClassHooks
+    {
+        private const TARGET = 'cron';
+
+        public function cron(): void
+        {
+        }
+
+        public function help(): void
+        {
+        }
+
+        public function theme(): void
+        {
+        }
+
+        public function noHook(): void // error: PossiblyUnusedMethod "ClassHooks::noHook"
+        {
+        }
+    }
+}
+
+namespace Drupal\example\Command {
+    use Symfony\Component\Console\Attribute\AsCommand;
+
+    #[AsCommand(name: 'example:run')]
+    final class RunCommand
+    {
+        public function __invoke(): int
+        {
+            return 0;
+        }
+    }
+
+    final class ForgottenCommand // error: UnusedClass "ForgottenCommand is never used"
+    {
     }
 }
 

@@ -7,6 +7,7 @@ namespace Psalm\DrupalPlugin\Hooks;
 use PhpParser\Node\Expr;
 use PhpParser\Node\Identifier;
 use PhpParser\Node\MatchArm;
+use PhpParser\Node\Scalar;
 use PhpParser\NodeFinder;
 use Psalm\Codebase;
 use Psalm\Context;
@@ -84,7 +85,7 @@ final class EntityQueries implements
             default => [],
         };
         foreach ($variables as $variable) {
-            self::share(self::getVariables($variable), $expr, $event->getContext());
+            self::share(self::getVariables($variable, $event->getContext()), $expr, $event->getContext());
         }
 
         foreach ($expr instanceof Expr\Array_ ? $expr->items : [] as $item) {
@@ -110,7 +111,7 @@ final class EntityQueries implements
             // Not with the item: in `[$query, $query->execute()]`, nobody else has the query yet
             foreach ($expr->items as $item) {
                 if (self::getQueries($types->getType($item->value)) !== []) {
-                    self::share(self::getVariables($item->value), $expr, $context);
+                    self::share(self::getVariables($item->value, $context), $expr, $context);
                 }
             }
         } elseif ($expr instanceof Expr\Assign || $expr instanceof Expr\AssignRef) {
@@ -118,7 +119,7 @@ final class EntityQueries implements
                 self::assign($expr, $context);
             }
         } elseif ($expr instanceof Expr\Yield_ && $expr->value !== null && self::isCertain($types->getType($expr->value))) {
-            self::share(self::getVariables($expr->value), $expr, $context);
+            self::share(self::getVariables($expr->value, $context), $expr, $context);
         }
 
         if ($expr->hasAttribute(self::SHARED)) {
@@ -138,16 +139,16 @@ final class EntityQueries implements
         if (($call instanceof Expr\MethodCall || $call instanceof Expr\NullsafeMethodCall)
             && self::getQueries($types->getType($call->var)) !== []
         ) {
-            // The interface of aggregate queries has the methods of both
-            $is_builder = $call->name instanceof Identifier
-                && !$call->isFirstClassCallable()
-                && $codebase->getDeclaringMethodId(self::AGGREGATE . '::' . $call->name->toLowerString()) !== null;
+            $method = $call->name instanceof Identifier && !$call->isFirstClassCallable() ? $call->name->toLowerString() : '';
+            // The interface of aggregate queries has the methods of both. getMetaData() returns what a module stored.
+            $is_builder = $method !== 'getmetadata'
+                && $codebase->getDeclaringMethodId(self::AGGREGATE . '::' . $method) !== null;
             if ($is_builder) {
                 $call->setAttribute(self::BUILDER, true);
                 self::followCount($call, $types, $context);
-            } else {
+            } elseif ($method !== 'getmetadata') {
                 $takes_query = true;
-                self::share(self::getVariables($call->var), $call, $context);
+                self::share(self::getVariables($call->var, $context), $call, $context);
             }
         }
 
@@ -161,17 +162,16 @@ final class EntityQueries implements
 
         // The function may put the query into a variable that it gets by reference, as array_push() does
         foreach ($takes_query ? $call->getArgs() : [] as $argument) {
-            if ($argument->value instanceof Expr\Variable
-                || $argument->value instanceof Expr\PropertyFetch
+            if (self::isPlace($argument->value)
                 || self::getQueries($types->getType($argument->value)) !== []
             ) {
-                self::share(self::getVariables($argument->value), $call, $context);
+                self::share(self::getVariables($argument->value, $context), $call, $context);
             }
         }
 
         // Psalm reads the type of the query before the arguments, which may count it or share it
         $is_shared = false;
-        foreach ($is_builder ? self::getVariables($call) : [] as $id) {
+        foreach ($is_builder ? self::getVariables($call, $context) : [] as $id) {
             $type = $context->vars_in_scope[$id] ?? null;
             $is_shared = $is_shared || self::getQueries($type) !== [] && !self::isCertain($type);
         }
@@ -190,7 +190,7 @@ final class EntityQueries implements
     private static function assign(Expr\Assign|Expr\AssignRef $expr, Context $context): void
     {
         $holders = \array_values(\array_filter(
-            self::getVariables($expr->expr),
+            self::getVariables($expr->expr, $context),
             static fn(string $id): bool => self::getQueries($context->vars_in_scope[$id] ?? null) !== [],
         ));
         if (!$expr->var instanceof Expr\Variable) {
@@ -205,7 +205,7 @@ final class EntityQueries implements
             return;
         }
 
-        $target = self::getVariables($expr->var);
+        $target = self::getVariables($expr->var, $context);
         if (\array_diff($holders, $target) !== []) {
             self::share([...$holders, ...$target], $expr, $context);
         }
@@ -230,10 +230,13 @@ final class EntityQueries implements
             $start = $start->var;
         }
 
-        foreach (self::getVariables($call->var) as $id) {
+        foreach (self::getVariables($call->var, $context) as $id) {
             $type = $context->vars_in_scope[$id] ?? null;
             $queries = self::getQueries($type);
-            if ($type === null || $queries === []) {
+            $assigned = $context->assigned_var_ids[$id] ?? 0;
+            // An argument of the chain may assign another query to the variable
+            $is_other = $assigned > $start->getStartFilePos() && $assigned < $call->getEndFilePos();
+            if ($type === null || $queries === [] || $is_other) {
                 continue;
             }
 
@@ -246,9 +249,7 @@ final class EntityQueries implements
             // After `($a ?? $b)->count()`, only one of the two is counted
             self::write(
                 $id,
-                $start instanceof Expr\Variable || $start instanceof Expr\PropertyFetch
-                    ? $counted
-                    : Type::combineUnionTypes($type, $counted),
+                self::isPlace($start) ? $counted : Type::combineUnionTypes($type, $counted),
                 $call,
                 $context,
             );
@@ -312,21 +313,38 @@ final class EntityQueries implements
         return $type;
     }
 
-    /**
-     * The variables, and properties of variables, that may hold the object that the expression returns: the builder
-     * methods return the query itself, `clone` makes another one.
-     *
-     * @return list<string>
-     */
-    private static function getVariables(Expr $expr): array
+    private static function isPlace(Expr $expr): bool
     {
-        if ($expr instanceof Expr\PropertyFetch
-            && ($expr->var instanceof Expr\Variable || $expr->var instanceof Expr\PropertyFetch)
-            && $expr->name instanceof Identifier
-        ) {
-            $property = '->' . $expr->name->name;
+        return $expr instanceof Expr\Variable || $expr instanceof Expr\PropertyFetch || $expr instanceof Expr\ArrayDimFetch;
+    }
 
-            return \array_map(static fn(string $id): string => $id . $property, self::getVariables($expr->var));
+    /**
+     * The variables, with their properties and elements, that may hold the object that the expression returns: the
+     * builder methods return the query itself, `clone` makes another one. The array of an element is one of them, as
+     * its type has the type of the element.
+     *
+     * @return list<string> as Psalm names them: `$query`, `$this->query`, `$queries['a']`, `$queries[0]`
+     */
+    private static function getVariables(Expr $expr, Context $context): array
+    {
+        if (($expr instanceof Expr\PropertyFetch || $expr instanceof Expr\ArrayDimFetch)
+            && ($expr->var instanceof Expr\Variable || $expr->var instanceof Expr\PropertyFetch)
+        ) {
+            $holder = self::getVariables($expr->var, $context)[0] ?? '';
+            if ($expr instanceof Expr\PropertyFetch) {
+                return $holder !== '' && $expr->name instanceof Identifier ? [$holder . '->' . $expr->name->name] : [];
+            }
+
+            $key = match (true) {
+                $expr->dim instanceof Scalar\Int_ => (string) $expr->dim->value,
+                $expr->dim instanceof Scalar\String_ && !\is_numeric($expr->dim->value) => "'{$expr->dim->value}'",
+                default => null,
+            };
+
+            // An object with ArrayAccess may return another query each time
+            return $key !== null && ($context->vars_in_scope[$holder] ?? null)?->isArray() === true
+                ? [$holder, "{$holder}[{$key}]"]
+                : [];
         }
 
         $expressions = match (true) {
@@ -342,7 +360,7 @@ final class EntityQueries implements
 
         return $expr instanceof Expr\Variable && \is_string($expr->name)
             ? ['$' . $expr->name]
-            : \array_merge(...\array_map(self::getVariables(...), $expressions));
+            : \array_merge(...\array_map(static fn(Expr $part): array => self::getVariables($part, $context), $expressions));
     }
 
     /**

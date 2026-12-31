@@ -22,7 +22,8 @@ function results(string $type, EntityStorageInterface $storage): void
     assertType('array<int|string, string>', \Drupal::entityQuery($type)->accessCheck(TRUE)->execute());
     assertType('int', \Drupal::entityQuery('node')->count()->condition('status', 1)->range(0, 1)->accessCheck(TRUE)->execute());
     assertType('int', \Drupal::entityQuery('node')->condition('status', 1)->addTag('example')->count()->execute());
-    assertType('list<array<string, null|string>>', \Drupal::entityQueryAggregate('node')->groupBy('type')->execute());
+    // PHP turns the alias '123' of a column into an int key
+    assertType('list<array<array-key, null|string>>', \Drupal::entityQueryAggregate('node')->groupBy('type')->execute());
     assertType('int', \Drupal::entityQueryAggregate('node')->count()->groupBy('type')->execute());
 }
 
@@ -38,7 +39,7 @@ function storages(EntityStorageInterface $any, NodeStorage $nodes, KeyValueConte
 {
     $query = $any->getQuery()->accessCheck(TRUE);
     assertType('array<int|string, string>', $query->execute());
-    assertType('list<array<string, null|string>>', $any->getAggregateQuery()->groupBy('type')->execute());
+    assertType('list<array<array-key, null|string>>', $any->getAggregateQuery()->groupBy('type')->execute());
     assertType('array<int|string, string>', $nodes->getQuery()->execute());
     assertType('int', $manager->getStorage('example')->getQuery()->count()->execute());
 
@@ -269,6 +270,18 @@ function arrays(): void
     \array_push($queries, \Drupal::entityQuery('node'), $query->execute());
     assertType('array<int|string, string>', $query->execute());
 
+    $queries = ['a' => \Drupal::entityQuery('node'), \Drupal::entityQuery('user')];
+    $queries['a']->accessCheck(TRUE)->count();
+    assertType('int', $queries['a']->execute());
+    $queries[0]->accessCheck(TRUE)->count();
+    assertType('int', $queries[0]->execute());
+
+    $lists = ['a' => []];
+    \array_push($lists['a'], \Drupal::entityQuery('node'));
+    foreach ($lists['a'] as $item) {
+        assertType('array<int|string, string>|int', $item->execute());
+    }
+
     $queries = [];
     $queries['node'] = \Drupal::entityQuery('node');
     foreach ($queries as $item) {
@@ -350,6 +363,10 @@ function builders(): void
     $query = \Drupal::entityQuery('node');
     $query = $query->range(0, countQuery($query) ? 1 : 2);
     assertType('array<int|string, string>|int', $query->execute());
+
+    $query = \Drupal::entityQuery('node');
+    $query->range(0, \strlen(($query = \Drupal::entityQuery('user'))->getEntityTypeId()))->count();
+    assertType('array<int|string, string>', $query->execute());
 }
 
 function callables(): void

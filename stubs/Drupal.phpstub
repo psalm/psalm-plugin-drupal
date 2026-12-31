@@ -12,7 +12,7 @@ class Drupal
     /**
      * @param string $entity_type
      * @param string $conjunction
-     * @return \Drupal\Core\Entity\Query\QueryAggregateInterface<list<array<string, string|null>>>
+     * @return \Drupal\Core\Entity\Query\QueryAggregateInterface<list<array<array-key, string|null>>>
      */
     public static function entityQueryAggregate($entity_type, $conjunction = 'AND') {}
 }

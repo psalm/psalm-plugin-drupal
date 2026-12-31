@@ -150,6 +150,19 @@ function copied(QueryInterface&CanCopy $query): void
     assertType('array<array-key, mixed>|int', $query->execute());
 }
 
+interface QueryMetaSource
+{
+    /** @param string $key */
+    public function getMetaData($key): QueryInterface;
+}
+
+/** @param QueryInterface&QueryMetaSource $query */
+function metaData(QueryInterface $query): void
+{
+    $query->getMetaData('other')->count();
+    assertType('array<array-key, mixed>|int', $query->execute());
+}
+
 /** @template T */
 final class Box
 {

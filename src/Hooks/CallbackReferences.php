@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Psalm\DrupalPlugin\Hooks;
 
 use PhpParser\Node\Expr\Array_;
+use PhpParser\Node\Scalar\Int_;
 use PhpParser\Node\Scalar\String_;
 use Psalm\CodeLocation;
 use Psalm\Plugin\EventHandler\AfterExpressionAnalysisInterface;
@@ -46,6 +47,12 @@ final class CallbackReferences implements AfterExpressionAnalysisInterface
             || $expr->items[0]->key !== null
             || !$expr->items[1]->value instanceof String_
         ) {
+            return null;
+        }
+
+        // PHP can only call `[$object, 'method']` with the keys 0 and 1
+        $key = $expr->items[1]->key;
+        if ($key !== null && !($key instanceof Int_ && $key->value === 1)) {
             return null;
         }
 

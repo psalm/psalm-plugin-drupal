@@ -44,6 +44,7 @@ final class RequiredParameters implements AfterClassLikeAnalysisInterface, Befor
         string $referencing,
         string $file,
     ): void {
+        $class = $codebase->classlikes->getUnAliasedName($class);
         if (!$codebase->classlike_storage_provider->has($class)) {
             return;
         }
@@ -51,15 +52,21 @@ final class RequiredParameters implements AfterClassLikeAnalysisInterface, Befor
         $class_storage = $codebase->classlike_storage_provider->get($class);
         $name = \strtolower($method);
         $method_id = $class_storage->declaring_method_ids[$name] ?? null;
-        if ($method_id === null || $name === '__construct') {
+        $appearing_id = $class_storage->appearing_method_ids[$name] ?? null;
+        if ($method_id === null || $appearing_id === null || $name === '__construct') {
             return;
         }
 
         $storage = $codebase->classlike_storage_provider->get($method_id->fq_class_name)
             ->methods[$method_id->method_name] ?? null;
-        // A trait alias can change the visibility
-        $visibility = $class_storage->trait_visibility_map[$name] ?? $storage?->visibility;
-        if ($storage === null || $visibility !== ClassLikeAnalyzer::VISIBILITY_PUBLIC) {
+        if ($storage === null) {
+            return;
+        }
+
+        // A trait adaptation changes the visibility in the class that uses the trait, which can be a parent
+        $appearing_storage = $codebase->classlike_storage_provider->get($appearing_id->fq_class_name);
+        $visibility = $appearing_storage->trait_visibility_map[$appearing_id->method_name] ?? $storage->visibility;
+        if ($visibility !== ClassLikeAnalyzer::VISIBILITY_PUBLIC) {
             return;
         }
 

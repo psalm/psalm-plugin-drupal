@@ -92,6 +92,37 @@ namespace Drupal\example\Hook {
         public function constant(EntityInterface $node): void {}
     }
 
+    trait ViewHooks
+    {
+        public function entityView(
+            array $build, // error: PossiblyUnusedParam "Param #1"
+        ): void {}
+
+        protected function entityViewAlter(array $build): void {}
+    }
+
+    abstract class ViewHooksBase
+    {
+        use ViewHooks {
+            entityView as protected;
+            entityViewAlter as public;
+        }
+    }
+
+    #[Hook('entity_view', method: 'entityView')]
+    #[Hook('entity_view_alter', method: 'entityViewAlter')]
+    final class SubclassHooks extends ViewHooksBase {}
+
+    final class HandlerHooks
+    {
+        #[Hook('entity_bundle_create', method: 'bundleCreate')]
+        public function marker( // error: PossiblyUnusedMethod "HandlerHooks::marker"
+            string $entity_type_id, // error: UnusedParam "Param #1"
+        ): void {}
+
+        public function bundleCreate(string $entity_type_id, string $bundle): void {}
+    }
+
     #[Hook('user_cancel')]
     final class UserCancelHook
     {
@@ -112,7 +143,10 @@ namespace Drupal\example\Cron {
 
 namespace Drupal\example\Element {
     use Drupal\Core\Form\FormStateInterface;
+    use Drupal\Core\Security\Attribute\TrustedCallback;
     use Symfony\Component\DependencyInjection\ContainerInterface;
+
+    \class_alias(Callbacks::class, 'Drupal\example\Legacy');
 
     final class Callbacks
     {
@@ -131,6 +165,12 @@ namespace Drupal\example\Element {
             return $element;
         }
 
+        public static function afterBuild(array $element, FormStateInterface $form_state): array
+        {
+            return $element;
+        }
+
+        #[TrustedCallback]
         public static function preRender(array $element): array
         {
             return [];
@@ -192,6 +232,9 @@ namespace Drupal\example\Form {
             $form['#process'] = [[self::class, 'processTitle'], [static::class, 'processBody']];
             $form['#submit'] = [[get_class($this), 'save']];
             $form['#after_build'] = [['\Drupal\example\Element\Callbacks', 'process']];
+            $form['#after_build'][] = ['Drupal\example\Legacy', 'afterBuild'];
+            // With this key it is data, not a callback
+            $form['#data'] = [$this, 'label' => 'noCallback'];
             $form['#pre_render'] = [['Drupal\example\Element\Callbacks', 'preRender']];
             (new ConfigSubscriber())->onSave(new ConfigCrudEvent(\Drupal::config('system.site')));
             $form['#element'] = 'Drupal\example\Element\Callbacks';

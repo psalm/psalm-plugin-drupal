@@ -105,7 +105,7 @@ final class UsedByDrupal implements AfterCodebasePopulatedInterface
         $methods = [];
         foreach ($storage->attributes as $attribute) {
             if (self::isInstanceOf($codebase, \strtolower($attribute->fq_class_name), self::HOOK)) {
-                $method = self::getHookMethod($codebase, $attribute);
+                $method = self::getHookMethod($codebase, $attribute, '');
                 if ($method !== null) {
                     $methods[] = $method;
                 }
@@ -117,7 +117,10 @@ final class UsedByDrupal implements AfterCodebasePopulatedInterface
             $declaring_storage = $codebase->classlike_storage_provider->get($method_id->fq_class_name);
             foreach ($declaring_storage->methods[$method_id->method_name]->attributes ?? [] as $attribute) {
                 if (self::isInstanceOf($codebase, \strtolower($attribute->fq_class_name), self::HOOK)) {
-                    $methods[] = $name;
+                    $method = self::getHookMethod($codebase, $attribute, $name);
+                    if ($method !== null) {
+                        $methods[] = $method;
+                    }
                 }
             }
         }
@@ -253,18 +256,22 @@ final class UsedByDrupal implements AfterCodebasePopulatedInterface
                 && isset($codebase->classlike_storage_provider->get($attribute_name)->parent_classes[$class]));
     }
 
-    /** The method that a #[Hook] on a class names, null if Psalm does not know the name */
-    private static function getHookMethod(Codebase $codebase, AttributeStorage $attribute): ?string
+    /** The method that a #[Hook] names, $default without one, null if Psalm does not know the name */
+    private static function getHookMethod(Codebase $codebase, AttributeStorage $attribute, string $default): ?string
     {
         foreach ($attribute->args as $position => $argument) {
             if (($argument->name ?? ($position === 1 ? 'method' : null)) === 'method') {
                 $type = $codebase->getAttributeArgType($argument);
+                if (!$type->isSingleStringLiteral()) {
+                    return null;
+                }
 
-                return $type->isSingleStringLiteral() ? $type->getSingleStringLiteral()->value : null;
+                // Core also takes an empty name for none
+                return $type->getSingleStringLiteral()->value ?: $default;
             }
         }
 
-        return '';
+        return $default;
     }
 
     /**

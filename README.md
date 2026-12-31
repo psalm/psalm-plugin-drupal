@@ -6,6 +6,10 @@
 
 <h1 align="center">Drupal plugin for Psalm</h1>
 
+<p align="center">
+  <a href="https://shepherd.dev/github/psalm/psalm-plugin-drupal"><img src="https://shepherd.dev/github/psalm/psalm-plugin-drupal/coverage.svg" alt="Type coverage"></a>
+</p>
+
 This plugin teaches [Psalm](https://psalm.dev) how Drupal 11.3 or newer and Drupal 12 work, so that Psalm finds more real problems in your modules and themes and reports fewer false positives:
 
 - **Type errors** in code that uses services, entities, fields and other Drupal APIs

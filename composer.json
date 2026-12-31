@@ -48,12 +48,14 @@
       "@composer validate --strict",
       "@cs:check",
       "@deps",
+      "@docs",
       "@analyze",
       "@test"
     ],
     "cs": "php-cs-fixer fix --no-interaction --ansi --quiet",
     "cs:check": "php-cs-fixer fix --no-interaction --ansi --verbose --dry-run",
     "deps": "composer-dependency-analyser",
+    "docs": "@php bin/ci/issue-docs-check.php",
     "test": "psalm-tester run"
   },
   "scripts-descriptions": {
@@ -62,6 +64,7 @@
     "cs": "Fix the code style of the plugin with PHP-CS-Fixer.",
     "cs:check": "Check the code style of the plugin without changing files.",
     "deps": "Check that src/ uses only the packages in require.",
+    "docs": "Check that each issue of the plugin has a page and a row in docs/issues/index.md.",
     "test": "Run the fixtures in tests/psalm against the plugin."
   }
 }

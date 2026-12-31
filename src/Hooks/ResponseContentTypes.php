@@ -28,8 +28,8 @@ final class ResponseContentTypes implements BeforeExpressionAnalysisInterface, R
 {
     private const CONSTRUCTOR = 'symfony\component\httpfoundation\response::__construct';
     private const NO_HTML = 'drupalNoHtml';
-    /** A comma starts another type, unless it is in a quoted parameter */
-    private const TYPES = '~^(?:text/(?:plain|csv|css)|application/(?:json|pdf))\s*(?:;(?:[^",]|"[^"]*")*)?$~iD';
+    /** A comma starts another type, unless it is in a quoted parameter, where a backslash escapes a quote */
+    private const TYPES = '~^(?:text/(?:plain|csv|css)|application/(?:json|pdf))\s*(?:;(?:[^",]|"(?:[^"\\\\]|\\\\.)*")*)?$~iD';
 
     #[\Override]
     public static function beforeExpressionAnalysis(BeforeExpressionAnalysisEvent $event): ?bool

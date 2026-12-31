@@ -36,6 +36,8 @@ function safeTypes(Request $request): array
         new Response($text, 200, ['content-TYPE' => 'Text/CSV; charset=utf-8']),
         new Response($text, 200, ['content-type' => 'text/css']),
         new Response($text, 200, ['Content-Type' => 'text/csv; delimiter=","']),
+        new Response($text, 200, ['Content-Type' => 'text/csv; delimiter=";"; enclosure="\""']),
+        new Response($text, 200, ['Content-Type' => 'application/pdf; name="24\" poster.pdf"']),
         new Response($text, 200, ['X-Text' => 'x', 'Content-Type' => ['application/json']]),
         new \Symfony\Component\HttpFoundation\Response($text, headers: ['Content-Type' => 'APPLICATION/PDF']),
         new Response(headers: ['Content-Type' => 'text/plain'], content: $text),
@@ -62,6 +64,8 @@ function otherTypes(Request $request, string $type, array $headers, array $statu
         new Response($text, 200, ['Content-Type' => 'application/xml']), // error: TaintedHtml "Detected tainted HTML"
         new Response($text, 200, ['Content-Type' => 'text/plain, text/html']), // error: TaintedHtml "Detected tainted HTML"
         new Response($text, 200, ['Content-Type' => 'text/plain; a, text/html']), // error: TaintedHtml "Detected tainted HTML"
+        new Response($text, 200, ['Content-Type' => 'text/plain; a="\"", text/html']), // error: TaintedHtml "Detected tainted HTML"
+        new Response($text, 200, ['Content-Type' => 'text/plain; a="\"", text/html"']), // error: TaintedHtml "Detected tainted HTML"
         // Symfony sends the name with the underscore, which no browser reads
         new Response($text, 200, ['content_type' => 'text/css']), // error: TaintedHtml "Detected tainted HTML"
         new Response($text, 200, ['Content-Type' => ['text/plain', 'text/html']]), // error: TaintedHtml "Detected tainted HTML"

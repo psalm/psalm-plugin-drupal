@@ -585,7 +585,7 @@ final class Project
         return \is_array($value) ? $value : [];
     }
 
-    private static function findCore(string $base_dir, ?string $root): ?string
+    public static function findCore(string $base_dir, ?string $root = null): ?string
     {
         $candidates = $root === null ? [] : [$root, $base_dir . '/' . $root];
         foreach (['', '/web', '/docroot', '/html'] as $directory) {

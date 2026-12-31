@@ -1,7 +1,5 @@
 <?php // An entity type has the keys and link templates that it says it has
 
-// psalm-tester: requires vimeo/psalm ^7.59
-
 declare(strict_types=1);
 
 namespace EntityTypeKeys;

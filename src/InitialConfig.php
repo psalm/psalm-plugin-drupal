@@ -45,10 +45,15 @@ final class InitialConfig
                 return;
             }
             if ($root === '' ? \in_array($name, self::GUESSED, true) : "$name/" === $root) {
-                $guessed[] = $path;
+                $guessed[$name] = $path;
             } else {
                 $named[] = "$name/";
             }
+        }
+        // Only a guess of Psalm lists index.php, as `--init` and composer.json name directories
+        if ($root === '' && !isset($guessed['index.php'])) {
+            $named = [...$named, ...\array_map(static fn(string $name): string => "$name/", \array_keys($guessed))];
+            $guessed = [];
         }
         foreach ($guessed as $path) {
             unset($path[0]); // removes the element itself

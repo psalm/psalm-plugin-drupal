@@ -65,6 +65,13 @@ final class UsedByDrupal implements AfterCodebasePopulatedInterface
             }
         }
 
+        // Not found in the text above: the class of `service:method` is in another file
+        foreach (self::$project?->getRouteMethods() ?? [] as $file => $methods) {
+            foreach ($methods as $method) {
+                $codebase->methodExists($method, source_file_path: $file);
+            }
+        }
+
         foreach ($codebase->classlike_storage_provider->getAll() as $storage) {
             $file = $storage->location?->file_path;
             if ($file !== null && $codebase->config->isInProjectDirs($file)) {

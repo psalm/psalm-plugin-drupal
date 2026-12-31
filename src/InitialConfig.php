@@ -147,7 +147,7 @@ final class InitialConfig
             }
             $literal = [...Project::glob("$dir/$directory/tests"), ...Project::glob("$dir/$directory/*/tests")];
             foreach (\str_replace("$dir/", '', $literal) as $tests) {
-                if (\array_filter($named, static fn(string $name): bool => \str_starts_with($name, "$tests/")
+                if (\array_filter($deeper, static fn(string $name): bool => \str_starts_with($name, "$tests/")
                     || \str_starts_with("$tests/", $name)) === []) {
                     $init->addIgnoreFiles([$tests]);
                 }

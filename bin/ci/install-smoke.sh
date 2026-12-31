@@ -27,6 +27,16 @@ config() {
     '
 }
 
+# Maps directories with psr-4 in composer.json
+autoload() {
+    # shellcheck disable=SC2016 # the variables are PHP's
+    php -r '
+        $composer = json_decode(file_get_contents("composer.json"));
+        $composer->autoload = ["psr-4" => ["Drupal\\" => array_slice($argv, 1)]];
+        file_put_contents("composer.json", json_encode($composer));
+    ' -- "$@"
+}
+
 major=${1:?usage: bin/ci/install-smoke.sh <Drupal major>}
 root=$(git -C "$(dirname "${BASH_SOURCE[0]}")" rev-parse --show-toplevel)
 steps=$(awk '/^## /{s = $0 == "## Installation"} /^```/{f = s && $0 == "```shell"; next} f' "$root/README.md")
@@ -119,12 +129,7 @@ written=$(config)
 mv web/* .
 ln -s ../core web/core # Composer's autoloader still requires files of core from there
 mkdir -p themes/custom
-# shellcheck disable=SC2016 # the variables are PHP's
-php -r '
-    $composer = json_decode(file_get_contents("composer.json"));
-    $composer->autoload = ["psr-4" => ["Drupal\\" => ["core/", "modules/"]]];
-    file_put_contents("composer.json", json_encode($composer));
-'
+autoload core/ modules/
 output=$(vendor/bin/psalm --init --force --error-level=1)
 echo "$output"
 expected='source core
@@ -140,7 +145,7 @@ configDirectory config/common'
 written=$(config)
 [ "$written" = "$expected" ] || fail "init for Drupal in the project directory wrote: $written"
 
-# The repository of a module without src, whose composer.json names a part of a submodule
+# The repository of a module without src, where Psalm alone finds no code. Then composer.json names a part of a submodule.
 mkdir -p "$tmp/module/modules/example_ui/src" "$tmp/module/modules/example_ui/tests" "$tmp/module/example_top"
 cd "$tmp/module"
 for extension in example modules/example_ui/example_ui example_top/example_top; do
@@ -148,10 +153,13 @@ for extension in example modules/example_ui/example_ui example_top/example_top; 
 done
 echo '<?php' >example.module
 echo '<?php' >modules/example_ui/src/ExampleUi.php
-composer init --quiet --name=drupal/example --autoload=modules/example_ui/src/
+composer init --quiet --name=drupal/example
 composer config repositories.plugin "$repository"
 composer require --quiet --dev psalm/plugin-drupal:dev-master
 vendor/bin/psalm --init --error-level=1 || fail "init failed in the repository of a module"
+grep -qxF 'source example.module' <<<"$(config)" || fail "init did not list the module file"
+autoload modules/example_ui/src/
+vendor/bin/psalm --init --force --error-level=1
 expected='source modules/example_ui/src
 source modules
 source example_top

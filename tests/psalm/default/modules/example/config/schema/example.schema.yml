@@ -16,6 +16,8 @@ example.settings:
     nowhere: {type: example.nowhere}
     dynamic: {type: 'example.dynamic.[%parent.label]'}
     menu: {type: 'example.dynamic.menu:main'}
+    # Drupal only looks for a wildcard if the name has a dot
+    no_wildcard: {type: 'example_plugin:foo'}
     # The mapping of the key replaces that of its type, as Drupal does not merge here
     replaced:
       type: example.dynamic.one
@@ -44,6 +46,19 @@ example.dynamic.menu:*:
   type: mapping
   mapping:
     level: {type: integer}
+
+example_plugin:*:
+  type: string
+
+# No object, but the type of a single value
+example.scalar:
+  type: boolean
+
+# The merge keeps the keys of the mapping that the string replaces
+example.narrowed:
+  type: example.base
+  mapping:
+    nested: {type: string}
 
 example.tree:
   type: sequence
@@ -75,7 +90,7 @@ example.strict:
     text: {type: string}
     optional: {type: string, requiredKey: false}
     nullable: {type: string, nullable: true}
-    old: {type: string, deprecated: 'Use text'}
+    old: {type: string, deprecated: ~}
     nested:
       type: mapping
       mapping:

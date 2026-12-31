@@ -134,10 +134,13 @@ function unknown(string $string): void
     assertType('mixed', $config->get('dynamic'));
     assertType('mixed', $config->get('nope'));
     assertType('mixed', $config->get('label.nope'));
+    assertType('mixed', $config->get('no_wildcard'));
     assertType('mixed', $config->get($string));
     assertType('mixed', \Drupal::config($string)->get('name'));
     assertType('mixed', \Drupal::config('example.nope')->get('name'));
     assertType('mixed', \Drupal::config('example.itself')->get('name'));
+    assertType('mixed', \Drupal::config('example.scalar')->get());
+    assertType('mixed', \Drupal::config('example.narrowed')->get('nested.kept'));
 
     // Two modules disagree, and a site can have either
     assertType('mixed', \Drupal::config('example.twice')->get('key'));

@@ -40,7 +40,8 @@ final class ConfigSchema
     {
         $definition = $this->getDefinition($name);
         $element = self::createElement($definition, false);
-        if (!$element instanceof Element) {
+        // A schema file also defines types of single values, and no object has such a type
+        if (!$element instanceof Element || !\in_array($element->type, [ValueType::Mapping, ValueType::Sequence], true)) {
             return Unknown::Object;
         }
 
@@ -74,13 +75,14 @@ final class ConfigSchema
             return $this->createChild(Project::getArray($parent->definition, 'sequence'), true);
         }
 
+        // A string that replaces an inherited mapping still has its keys in the definition
         $mapping = Project::getArray($parent->definition, 'mapping') ?? [];
-        if (!\array_key_exists($key, $mapping)) {
+        if ($parent->type !== ValueType::Mapping || !\array_key_exists($key, $mapping)) {
             return Unknown::Key;
         }
 
         $child = Project::getArray($mapping, $key) ?? [];
-        $is_required = !isset($child['deprecated']) && ($child['requiredKey'] ?? true) === true;
+        $is_required = !\array_key_exists('deprecated', $child) && ($child['requiredKey'] ?? true) === true;
 
         return $this->createChild($child, $is_nullable || !$is_required);
     }
@@ -136,6 +138,11 @@ final class ConfigSchema
     private function findType(string $name): ?string
     {
         $types = $this->getTypes();
+        // Without a dot after its first character, a name has no wildcard: `plugin:foo` is not a `plugin:*`
+        if (!isset($types[$name]) && (int) \strpos($name, '.') === 0) {
+            return null;
+        }
+
         while (!isset($types[$name])) {
             $wildcard = (string) \preg_replace('/([^.:]+)([.:*]*)$/', '*$2', $name);
             if ($wildcard === $name) {

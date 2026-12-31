@@ -58,6 +58,7 @@ The plugin looks for Drupal in the directory of `psalm.xml`, in `web`, `docroot`
 - Finds the classes of modules, profiles and themes, which Composer does not autoload.
 - Knows the functions and constants of `core/includes` and of `.module`, `.install`, `.profile` and `.theme` files.
 - Gives `\Drupal::service('renderer')` and `$container->get('renderer')` the class from `*.services.yml`, also through `alias` and `parent`.
+- Knows that `Url::toString()`, `generateFromRoute()` of the URL generator and `assemble()` of the unrouted URL assembler return a `string`, and a `GeneratedUrl` only if you ask for the metadata.
 - Reads the entity types and field types of core, contributed and custom modules:
 
 ```php

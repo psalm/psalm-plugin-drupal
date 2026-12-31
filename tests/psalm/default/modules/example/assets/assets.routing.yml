@@ -1,0 +1,7 @@
+# Drupal never looks for extensions in assets/, so this open route must not make AdminForm a form of visitors
+assets.form:
+  path: '/assets/form'
+  defaults:
+    _form: '\Drupal\example\Form\AdminForm'
+  requirements:
+    _permission: 'access content'

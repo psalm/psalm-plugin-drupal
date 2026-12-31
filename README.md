@@ -27,7 +27,7 @@ vendor/bin/psalm --init
 
 There is no release yet, so Composer needs `dev-master`.
 
-Init lists the custom modules, themes and profiles that exist, without their tests. Where there is no `custom` directory, it lists all of that kind but `contrib`.
+Init lists the custom modules, themes and profiles that exist, without their tests. Where there is no `custom` directory, it lists all of that kind but `contrib`. In the repository of a module, init lists its code and its submodules, without tests.
 
 A project that already has a `psalm.xml` runs `vendor/bin/psalm-plugin enable psalm/plugin-drupal` instead of `--init`. It names its code like this:
 
@@ -114,7 +114,7 @@ Only a schema with the constraint `FullyValidatable`, such as `system.cron`, tel
 | `TrustedRedirectResponse` | `RedirectResponse`: Drupal keeps it on the site |
 | `FileSystemInterface::delete()`, `deleteRecursive()`, `unlink()` | |
 
-A form configures the site if it extends `ConfigFormBase`, belongs to a plugin or to a configuration entity, or if all of its routes ask for a permission with `restrict access: true`. The Drupal security team does not treat what such a permission allows as a vulnerability.
+A form configures the site if it extends `ConfigFormBase`, belongs to a plugin or to a configuration entity, or if all of its routes ask for a permission with `restrict access: true`. The routes of the forms that extend it count too. The Drupal security team does not treat what such a permission allows as a vulnerability.
 
 ### Unused code
 

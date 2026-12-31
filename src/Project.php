@@ -15,7 +15,7 @@ use Symfony\Component\Yaml\Yaml;
  */
 final class Project
 {
-    /** Directories that never hold another extension, or only those of tests */
+    /** Directories that never hold another extension, or only those of tests. Except `modules/config`, see below */
     private const SKIPPED = [
         '.', '..', '.git', 'vendor', 'node_modules', 'src', 'tests', 'config', 'css', 'js', 'images', 'templates',
         'assets', 'translations', 'files',
@@ -244,29 +244,23 @@ final class Project
     }
 
     /**
-     * The forms that only administrators can open: each of their routes asks for a permission with `restrict access`
+     * The forms that routes name, by their class or as a service
      *
-     * @return array<string, true> class in lower case => true
+     * @return array<string, bool> class => whether only administrators can open it: each of its routes asks for a
+     *     permission with `restrict access`
      */
-    public function getRestrictedForms(): array
+    public function getForms(): array
     {
-        $restricted = [];
-        $open = [];
+        $forms = [];
         foreach ($this->getRoutes() as $route) {
             $form = self::getString(self::getArray($route, 'defaults') ?? [], '_form');
-            if ($form === null) {
-                continue;
-            }
-
-            $class = \strtolower(\ltrim($form, '\\'));
-            if ($this->isRestricted($route)) {
-                $restricted[$class] = true;
-            } else {
-                $open[$class] = true;
+            if ($form !== null) {
+                $class = $this->getServiceClass($form) ?? \ltrim($form, '\\');
+                $forms[$class] = ($forms[$class] ?? true) && $this->isRestricted($route);
             }
         }
 
-        return \array_diff_key($restricted, $open);
+        return $forms;
     }
 
     /**
@@ -652,9 +646,8 @@ final class Project
     {
         $files = [];
         $packages = [];
-        $root = self::normalize($directory);
         // Pairs of an installed path, with a trailing separator, and a real directory
-        $stack = \is_dir($root) ? [[$root . \DIRECTORY_SEPARATOR, $root]] : [];
+        $stack = \is_dir($directory) ? [[$directory . \DIRECTORY_SEPARATOR, self::normalize($directory)]] : [];
         while ($stack !== []) {
             [$installed, $current] = \array_pop($stack);
             // A file system root is its own parent. Walking it would walk the whole disk.
@@ -665,7 +658,8 @@ final class Project
             $visited[$current] = true;
             $directories = [];
             foreach (self::readDirectory($current) as $name) {
-                if (\in_array($name, self::SKIPPED, true)) {
+                // As Drupal does: a `config` directly in `modules` is not one of configuration, but core's config module
+                if (\in_array($name, self::SKIPPED, true) && !($name === 'config' && \basename($installed) === 'modules')) {
                     continue;
                 }
 

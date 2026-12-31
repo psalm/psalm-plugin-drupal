@@ -33,6 +33,12 @@ example.admin_form:
     _form: '\Drupal\example\Form\AdminForm'
   requirements:
     _permission: 'use example,administer example'
+example.import_form:
+  path: '/admin/import'
+  defaults:
+    _form: '\Drupal\example\Form\ImportForm'
+  requirements:
+    _permission: 'synchronize configuration+import configuration+export configuration'
 example.admin_add_form:
   path: '/admin/form/add'
   defaults:

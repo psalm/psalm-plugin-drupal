@@ -6,24 +6,32 @@ namespace Psalm\DrupalPlugin;
 
 use Composer\InstalledVersions;
 use Composer\Semver\VersionParser;
+use Psalm\DrupalPlugin\Config\ConfigSchema;
 use Psalm\DrupalPlugin\Entity\EntityTypes;
 use Psalm\Internal\Analyzer\FileAnalyzer;
 use Psalm\Internal\Scanner\FileScanner;
 use Psalm\Plugin\FileExtensionsInterface;
+use Psalm\Plugin\InitConfig;
 use Psalm\Plugin\PluginEntryPointInterface;
 use Psalm\Plugin\PluginFileExtensionsInterface;
 use Psalm\Plugin\PluginFileReads;
 use Psalm\Plugin\PluginFileReadsInterface;
+use Psalm\Plugin\PluginInitConfigInterface;
 use Psalm\PluginRegistrationSocket;
 
 /**
  * @api
  */
-final class Plugin implements PluginEntryPointInterface, PluginFileExtensionsInterface, PluginFileReadsInterface
+final class Plugin implements
+    PluginEntryPointInterface,
+    PluginFileExtensionsInterface,
+    PluginFileReadsInterface,
+    PluginInitConfigInterface
 {
     private const HANDLERS = [
         Hooks\ClassFileLocator::class,
         Hooks\ServiceReturnTypeProvider::class,
+        Hooks\QueryExtenders::class,
         Hooks\RouteParameterTaints::class,
         Hooks\FormValueTaints::class,
         Hooks\RenderArraySinks::class,
@@ -32,6 +40,7 @@ final class Plugin implements PluginEntryPointInterface, PluginFileExtensionsInt
         Hooks\UsedByDrupal::class,
         Hooks\EntityStorageTypes::class,
         Hooks\EntityFieldTypes::class,
+        Hooks\ConfigTypes::class,
         Hooks\MagicFieldIssues::class,
         Hooks\MarkupConcatenation::class,
         Hooks\AssertedResults::class,
@@ -79,6 +88,7 @@ final class Plugin implements PluginEntryPointInterface, PluginFileExtensionsInt
         Hooks\EntityStorageTypes::configure($entity_types);
         Hooks\EntityFieldTypes::configure($entity_types, $registration->codebase);
         Hooks\AssertedResults::configure($entity_types);
+        Hooks\ConfigTypes::configure(new ConfigSchema($project));
 
         foreach (self::HANDLERS as $handler) {
             \class_exists($handler); // Psalm only registers a class that is already loaded
@@ -92,9 +102,21 @@ final class Plugin implements PluginEntryPointInterface, PluginFileExtensionsInt
         $files = $project->getProceduralFiles();
         $codebase->scanner->addFilesToShallowScan(\array_combine($files, $files));
 
-        foreach ([...\array_values($project->getServices()), ...$entity_types->getClasses()] as $class) {
+        // extend() can name an extender of core in a string only, and Psalm does not scan a class for that
+        $extenders = [
+            'Drupal\Core\Database\Query\PagerSelectExtender',
+            'Drupal\Core\Database\Query\TableSortExtender',
+        ];
+
+        foreach ([...\array_values($project->getServices()), ...$entity_types->getClasses(), ...$extenders] as $class) {
             $codebase->queueClassLikeForScanning($class, false, false);
         }
+    }
+
+    #[\Override]
+    public function configureInit(InitConfig $init): void
+    {
+        InitialConfig::configure($init);
     }
 
     #[\Override]

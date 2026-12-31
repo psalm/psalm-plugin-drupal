@@ -1,9 +1,9 @@
 # Real Drupal projects that the ecosystem diff analyses with the base and the head of a pull request.
 # Fields: https://github.com/psalm/ecosystem-diff#appsyml
 #
-# `default` runs on every pull request that changes the plugin. A project belongs there only while the whole check
-# takes at most 5 minutes. This rule chooses the projects, it is no `timeout`: a job may take the 12 minutes that the
-# tool gives it.
+# `default` runs on every pull request that changes the plugin, and `paths` adds groups. A project belongs in `default`
+# only while the whole check takes at most 5 minutes. This rule chooses the projects, it is no `timeout`: a job may
+# take the 12 minutes that the tool gives it.
 base_branch: master
 php: "8.5"
 # As many threads as the runners of GitHub have cores. Two runs of one commit must agree: `run --self-check`.
@@ -38,13 +38,16 @@ groups:
 flags:
   "--no-taint-analysis": No taint analysis, so faster and with less memory
 
-# A bare `/ecosystem-diff` and a local run without `--apps` add these for the changed files. `default` always runs, so
-# only a group with a project of `full` adds something.
+# The automatic run, a bare `/ecosystem-diff` and a local run without `--apps` add these for the changed files.
+# `default` always runs, so only a group with a project of `full` adds something. No rule for src/Plugin.php: every new
+# hook changes it, and more jobs mean a longer queue for the runners.
 paths:
   "src/Entity/*": entities
   "src/Hooks/Entity*": entities
   "src/Hooks/MagicFieldIssues.php": entities
   "src/Hooks/AssertedResults.php": entities
+  "src/Config/*": config
+  "src/Hooks/ConfigTypes.php": config
   "src/Hooks/MarkupConcatenation.php": forms theme
   "src/Hooks/ServiceReturnTypeProvider.php": services
   "src/Hooks/RouteParameterTaints.php": taint
@@ -54,10 +57,10 @@ paths:
   "src/Hooks/UsedByDrupal.php": plugins
   "src/Hooks/InitializedByDrupal.php": forms plugins
   "src/Hooks/ClassFileLocator.php": full
-  "src/Project.php": full
-  "src/Plugin.php": full
+  "src/Project.php": services
   "stubs/Entity.phpstub": entities
   "stubs/Field.phpstub": entities
+  "stubs/Config.phpstub": config
   "stubs/Url.phpstub": services
   "stubs/Database.phpstub": taint
   "stubs/File.phpstub": taint
@@ -70,12 +73,14 @@ apps:
     ref: "c763da34278f647d7b66b80c92212e1fc04b5e35"
     groups: [default, entities, services, theme]
     dirs: [app/modules, app/themes]
-    # A site has its own paths for composer/installers.
+    # A site has its own paths for composer/installers. It can also have `vcs` repositories: through the API, Composer
+    # asks GitHub about each of their branches and tags, which used up the hourly limit that all workflows share.
     before_install: &site >-
       composer --no-scripts config --unset scripts &&
       composer config --unset allow-plugins &&
       composer config allow-plugins.composer/installers true &&
-      composer config 'allow-plugins.*' false
+      composer config 'allow-plugins.*' false &&
+      composer config use-github-api false
     why: "site on PHP 8.4: 13 modules and a theme from path repositories, 45 #[Hook] methods"
 
   - name: nidirect
@@ -195,5 +200,6 @@ apps:
       composer config --unset allow-plugins &&
       composer config allow-plugins.composer/installers true &&
       composer config 'allow-plugins.*' false &&
+      composer config use-github-api false &&
       composer require --no-update 'php:>=8.3'
     why: "site of a school of Cornell University: 183 field storages in config/sync, 39 modules and themes"

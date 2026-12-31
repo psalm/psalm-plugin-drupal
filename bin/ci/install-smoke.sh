@@ -1,12 +1,29 @@
 #!/usr/bin/env bash
 # Runs the shell steps of "Installation" in README.md in a fresh Drupal project, with the package as Composer would
-# ship this checkout (uncommitted changes of tracked files included), then Psalm on the module in tests/smoke:
+# ship this checkout (uncommitted changes of tracked files included). Runs Psalm on the module in tests/smoke, and checks
+# the psalm.xml that init writes, also for a site without custom code and for Drupal in the project directory:
 #   bin/ci/install-smoke.sh 12
 set -euo pipefail
 
 fail() {
     echo "Install smoke failed (Drupal $major): $1" >&2
     exit 1
+}
+
+# The project directories, the ignored paths and the plugins with their options in psalm.xml, one per line
+config() {
+    # shellcheck disable=SC2016 # the variables are PHP's
+    php -r '
+        $xml = simplexml_load_file("psalm.xml");
+        foreach ($xml->projectFiles->children() as $path) {
+            if ($path->getName() !== "ignoreFiles") echo "source $path[name]\n";
+        }
+        foreach ($xml->projectFiles->ignoreFiles->children() as $path) echo "ignore $path[name]\n";
+        foreach ($xml->plugins->pluginClass as $plugin) {
+            echo "plugin $plugin[class]\n";
+            foreach ($plugin->children() as $option) echo $option->getName(), " $option\n";
+        }
+    '
 }
 
 major=${1:?usage: bin/ci/install-smoke.sh <Drupal major>}
@@ -51,6 +68,19 @@ while IFS= read -r -d '' file; do
 done < <(git -C "$root" ls-tree -r -z --name-only "${ref:-HEAD}" -- composer.json src stubs)
 [ "$count" -gt 0 ] || fail "no tracked files of the plugin to look for"
 
+expected='source web/modules/custom
+source web/themes
+source web/profiles
+ignore vendor
+ignore web/modules/custom/**/tests
+ignore web/themes/contrib
+ignore web/themes/**/tests
+ignore web/profiles/contrib
+ignore web/profiles/**/tests
+plugin Psalm\DrupalPlugin\Plugin'
+written=$(config)
+[ "$written" = "$expected" ] || fail "init wrote: $written"
+
 status=0
 report=$(vendor/bin/psalm --no-cache --no-progress --output-format=text) || status=$?
 echo "$report"
@@ -58,4 +88,52 @@ echo "$report"
 issues=$(sed -E 's|^.*/custom/([^:]+:[0-9]+):[0-9]+:[a-z]+ - ([A-Za-z]+):.*|\1 \2|' <<<"$report")
 expected='smoke/src/Report.php:18 TaintedSql'
 [[ $status = 2 && $issues = "$expected" ]] || fail "expected exit code 2 and only $expected, got exit code $status"
+
+# A site without custom code, which exports its configuration to an unusual place
+rm -r web/modules/custom
+mkdir -p config/common
+echo 'module: {}' >config/common/core.extension.yml
+output=$(vendor/bin/psalm --init --force --error-level=1)
+echo "$output"
+grep -qF 'No custom directory in web/modules, web/themes or web/profiles.' <<<"$output" ||
+    fail "init did not say that there is no custom directory"
+expected='source web/modules
+source web/themes
+source web/profiles
+ignore vendor
+ignore web/modules/contrib
+ignore web/modules/**/tests
+ignore web/themes/contrib
+ignore web/themes/**/tests
+ignore web/profiles/contrib
+ignore web/profiles/**/tests
+plugin Psalm\DrupalPlugin\Plugin
+configDirectory config/common'
+written=$(config)
+[ "$written" = "$expected" ] || fail "init for a site without custom code wrote: $written"
+
+# Drupal in the project directory, where composer.json names directories that Psalm also guesses for Drupal
+mv web/* .
+ln -s ../core web/core # Composer's autoloader still requires files of core from there
+mkdir -p themes/custom
+# shellcheck disable=SC2016 # the variables are PHP's
+php -r '
+    $composer = json_decode(file_get_contents("composer.json"));
+    $composer->autoload = ["psr-4" => ["Drupal\\" => ["core/", "modules/"]]];
+    file_put_contents("composer.json", json_encode($composer));
+'
+output=$(vendor/bin/psalm --init --force --error-level=1)
+echo "$output"
+expected='source core
+source modules
+source themes/custom
+source profiles
+ignore vendor
+ignore themes/custom/**/tests
+ignore profiles/contrib
+ignore profiles/**/tests
+plugin Psalm\DrupalPlugin\Plugin
+configDirectory config/common'
+written=$(config)
+[ "$written" = "$expected" ] || fail "init for Drupal in the project directory wrote: $written"
 echo "Install smoke passed (Drupal $major)"

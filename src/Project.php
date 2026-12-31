@@ -405,6 +405,31 @@ final class Project
     }
 
     /**
+     * The types of configuration that core and the extensions define, as their files have them
+     *
+     * @return array<array-key, array<array-key, mixed>> type => definition
+     */
+    public function getConfigTypes(): array
+    {
+        $types = [];
+        $conflicts = [];
+        foreach ([...($this->core === null ? [] : [$this->core]), ...\array_values($this->extensions)] as $directory) {
+            foreach (self::glob($directory . '/config/schema/*.yml') as $file) {
+                foreach (\array_filter(self::readYaml($file), \is_array(...)) as $type => $definition) {
+                    if (($types[$type] ?? $definition) !== $definition) {
+                        $conflicts[$type] = [];
+                    }
+
+                    $types[$type] = $definition;
+                }
+            }
+        }
+
+        // In Drupal the last module wins, and which one is the last depends on the site
+        return \array_replace($types, $conflicts);
+    }
+
+    /**
      * @return list<string>
      */
     public function getServiceFiles(): array
@@ -430,7 +455,7 @@ final class Project
     /**
      * @param array<array-key, mixed> $data
      */
-    private static function getString(array $data, string $key): ?string
+    public static function getString(array $data, string $key): ?string
     {
         return \is_string($data[$key] ?? null) ? $data[$key] : null;
     }
@@ -439,7 +464,7 @@ final class Project
      * @param array<array-key, mixed> $data
      * @return array<array-key, mixed>|null
      */
-    private static function getArray(array $data, string $key): ?array
+    public static function getArray(array $data, string $key): ?array
     {
         return \is_array($data[$key] ?? null) ? $data[$key] : null;
     }
@@ -585,7 +610,7 @@ final class Project
         return \is_array($value) ? $value : [];
     }
 
-    private static function findCore(string $base_dir, ?string $root): ?string
+    public static function findCore(string $base_dir, ?string $root = null): ?string
     {
         $candidates = $root === null ? [] : [$root, $base_dir . '/' . $root];
         foreach (['', '/web', '/docroot', '/html'] as $directory) {

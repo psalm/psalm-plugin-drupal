@@ -25,6 +25,15 @@ abstract class Connection
     abstract public function queryRange($query, $from, $count, array $args = [], array $options = []);
 
     /**
+     * @param string $query
+     * @param array $options
+     * @return \Drupal\Core\Database\StatementInterface
+     *
+     * @psalm-taint-sink sql $query
+     */
+    public function prepareStatement(string $query, array $options, bool $allow_row_count = FALSE): StatementInterface {}
+
+    /**
      * @param string $table
      * @return string
      *
@@ -41,6 +50,19 @@ abstract class Connection
      * @psalm-taint-escape sql
      */
     public function escapeField($field) {}
+}
+
+interface SupportsTemporaryTablesInterface
+{
+    /**
+     * @param string $query
+     * @param array $args
+     * @param array $options
+     * @return string
+     *
+     * @psalm-taint-sink sql $query
+     */
+    public function queryTemporary($query, array $args = [], array $options = []);
 }
 
 namespace Drupal\Core\Database\Query;

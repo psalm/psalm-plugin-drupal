@@ -72,9 +72,11 @@ final class Project
             $directories[] = $base_dir;
         }
 
+        $project = \rtrim(self::normalize($base_dir), \DIRECTORY_SEPARATOR) . \DIRECTORY_SEPARATOR;
+        $visited = [];
         $extensions = [];
         foreach ($directories as $directory) {
-            foreach (self::findInfoFiles($directory) as $file) {
+            foreach (self::findInfoFiles($directory, $project, $visited) as $file) {
                 $extensions[\basename($file, '.info.yml')] ??= \dirname($file);
             }
         }
@@ -638,29 +640,77 @@ final class Project
     }
 
     /**
+     * Follows links, as Composer links the packages of path repositories. All paths are real ones, so an extension
+     * has the directory of the files that Psalm analyzes.
+     *
+     * @param string $project the real directory of psalm.xml, with a trailing separator
+     * @param array<string, true> $visited the directories walked by any call, so that a circle of links ends
      * @return list<string>
      */
-    private static function findInfoFiles(string $directory): array
+    private static function findInfoFiles(string $directory, string $project, array &$visited): array
     {
-        if (!\is_dir($directory)) {
-            return [];
-        }
-
-        $iterator = new \RecursiveIteratorIterator(new \RecursiveCallbackFilterIterator(
-            new \RecursiveDirectoryIterator(self::normalize($directory), \FilesystemIterator::SKIP_DOTS),
-            static fn(mixed $file): bool => $file instanceof \SplFileInfo && ($file->isDir()
-                ? !\in_array($file->getFilename(), self::SKIPPED, true)
-                : \str_ends_with($file->getFilename(), '.info.yml')),
-        ));
-
         $files = [];
-        /** @var \SplFileInfo $file */
-        foreach ($iterator as $file) {
-            $files[] = $file->getPathname();
+        $stack = [self::normalize($directory)];
+        while ($stack !== []) {
+            $current = \array_pop($stack);
+            if (isset($visited[$current])) {
+                continue;
+            }
+
+            $visited[$current] = true;
+            foreach (self::readDirectory($current) as $name => $path) {
+                if (\in_array($name, self::SKIPPED, true)) {
+                    continue;
+                }
+
+                if (!\is_dir($path)) {
+                    // is_file() is false for a dead link
+                    if (\str_ends_with($name, '.info.yml') && \is_file($path)) {
+                        $files[] = $path;
+                    }
+                } elseif (!\is_link($path)) {
+                    $stack[] = $path;
+                } else {
+                    // Outside the project only a package is followed: a link to / must not walk the whole disk
+                    $target = \realpath($path);
+                    if ($target !== false
+                        && (\str_starts_with($target . \DIRECTORY_SEPARATOR, $project) || self::holdsInfoFile($target))
+                    ) {
+                        $stack[] = $target;
+                    }
+                }
+            }
         }
 
         \sort($files);
 
         return $files;
+    }
+
+    private static function holdsInfoFile(string $directory): bool
+    {
+        foreach (self::readDirectory($directory) as $name => $path) {
+            if (\str_ends_with($name, '.info.yml') && \is_file($path)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * @return iterable<string, string> name => path, nothing for a directory that cannot be read
+     */
+    private static function readDirectory(string $directory): iterable
+    {
+        try {
+            /** @var iterable<string, string> */
+            return new \FilesystemIterator(
+                $directory,
+                \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::KEY_AS_FILENAME | \FilesystemIterator::CURRENT_AS_PATHNAME,
+            );
+        } catch (\UnexpectedValueException) {
+            return [];
+        }
     }
 }

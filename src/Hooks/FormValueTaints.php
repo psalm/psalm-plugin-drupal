@@ -96,11 +96,16 @@ final class FormValueTaints implements AfterCodebasePopulatedInterface, AfterMet
             return;
         }
 
-        $event->setReturnTypeCandidate($codebase->addTaintSource(
-            $type,
-            'drupal:' . self::FORM_STATE . '::' . $method,
-            new CodeLocation($source, $event->getExpr()),
-        ));
+        $id = 'drupal:' . self::FORM_STATE . '::' . $method;
+        $location = new CodeLocation($source, $event->getExpr());
+        // The method returns a reference, so Psalm writes an item read by the caller back into the parents of the type.
+        // The node of the method is such a parent, and all calls share it, so the input would reach the other forms too.
+        // A node of this call takes the taints of the method and becomes the parent, so nothing goes back to the method.
+        // @todo-by https://github.com/vimeo/psalm/issues/19045 pass $type to addTaintSource() as it is, without the node, once a Psalm release has a fix and composer.json requires it
+        $node = $codebase->getTaintNode($source, $id, $location, $type);
+        $event->setReturnTypeCandidate(
+            $codebase->addTaintSource($type->setParentNodes([$node->id => $node]), $id, $location),
+        );
     }
 
     private static function isConfiguration(Codebase $codebase, string $class): bool

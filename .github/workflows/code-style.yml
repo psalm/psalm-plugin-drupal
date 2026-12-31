@@ -49,4 +49,4 @@ jobs:
           branch: ${{ github.head_ref }}
 
       - if: steps.commit.outputs.changes_detected == 'true'
-        run: echo 'GitHub runs no workflows for a commit made with the default token, so run CI again with a new push or by closing and reopening the PR.' >> "$GITHUB_STEP_SUMMARY"
+        run: echo 'GitHub does not start workflows on its own for a commit made with the default token, so approve them in the PR or run CI again with a new push or by closing and reopening the PR.' >> "$GITHUB_STEP_SUMMARY"

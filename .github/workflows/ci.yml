@@ -41,5 +41,6 @@ jobs:
 
       # Shepherd draws its history from the commits of one branch, so only master sends, from one row of the matrix.
       # A failed check sends too: the commit that lowers the coverage is one to show.
-      - run: composer analyze -- --shepherd
+      # Not `composer analyze`: its --no-progress also hides whether Shepherd accepted the report.
+      - run: vendor/bin/psalm --shepherd
         if: ${{ !cancelled() && steps.update.outcome == 'success' && github.event_name == 'push' && github.ref == 'refs/heads/master' && matrix.php == '8.6' }}

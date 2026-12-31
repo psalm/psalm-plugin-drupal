@@ -13,11 +13,14 @@ It reads the files of the project. It needs no installed site and no database.
 ## Installation
 
 ```shell
-composer require --dev psalm/plugin-drupal
+composer require --dev psalm/plugin-drupal:dev-master
+vendor/bin/psalm --init web/modules/custom
 vendor/bin/psalm-plugin enable psalm/plugin-drupal
 ```
 
-Name your own code in `psalm.xml`:
+There is no release yet, so Composer needs `dev-master`. Skip `--init` if the project has a `psalm.xml`.
+
+`psalm.xml` names your own code:
 
 ```xml
 <projectFiles>
@@ -61,6 +64,10 @@ $node->created->value;       // int|string|null
 A number is `int|string` because Drupal lets the database return numbers as strings.
 
 Psalm knows a field if the entity class defines it in `baseFieldDefinitions()`, or if a `field.storage.*.yml` file does.
+
+### Properties without a constructor
+
+Drupal gives many properties their value after the constructor. The plugin knows those that a base class or trait of Drupal sets later, and those that `create()`, `createInstance()`, `buildForm()` of a form and `init()` of a Views plugin set. Psalm still reports a class that forgets to call `parent::__construct()`.
 
 ### Taint analysis
 

@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Psalm\DrupalPlugin\Hooks;
 
 use Psalm\Codebase;
-use Psalm\Context;
 use Psalm\DrupalPlugin\Project;
 use Psalm\Plugin\EventHandler\AfterCodebasePopulatedInterface;
 use Psalm\Plugin\EventHandler\Event\AfterCodebasePopulatedEvent;
@@ -151,13 +150,14 @@ final class UsedByDrupal implements AfterCodebasePopulatedInterface
 
         self::referenceProperties($codebase, $storage, $file, $info);
 
-        $is_subscriber = isset($storage->class_implements[self::SUBSCRIBER]);
+        if (!isset($storage->class_implements[self::SUBSCRIBER])) {
+            return;
+        }
+
+        // Not from getSubscribedEvents(): Psalm drops the references of a method when it analyzes its file
         foreach ($storage->methods as $name => $method) {
-            // getSubscribedEvents() names the methods, so they are used if it is
-            if ($is_subscriber && $method->visibility === 1 && $name !== 'getsubscribedevents') {
-                $context = new Context();
-                $context->calling_method_id = \strtolower($storage->name) . '::getsubscribedevents';
-                $codebase->addReferenceToFunctionLike(\strtolower($storage->name) . '::' . $name, null, $context);
+            if ($method->visibility === 1) {
+                $codebase->addReferenceToFunctionLike(\strtolower($storage->name) . '::' . $name, file_path: $info);
             }
         }
     }

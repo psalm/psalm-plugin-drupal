@@ -12,15 +12,12 @@ psalm_args: --threads=4
 # and Composer plugins (patches, scaffold) do not run. composer/installers must run: without it, contrib modules stay
 # in vendor/, where the plugin does not look. Drush is there for the base class of commands.
 # Some dependencies of drupalorg and search_api require them again, so their root package needs a version.
-# With the API, Composer asks GitHub about every branch and tag of the `vcs` repositories of a project. The jobs of all
-# pull requests share one hourly limit, so that made other workflows fail.
 before_install: >-
   { test -f composer.json || echo '{}' > composer.json; } &&
   composer --no-scripts config --unset scripts &&
   composer config --unset allow-plugins &&
   composer config allow-plugins.composer/installers true &&
   composer config 'allow-plugins.*' false &&
-  composer config use-github-api false &&
   if grep -qE '"name": *"drupal/(drupalorg|search_api)"' composer.json; then composer config version 1.x-dev; fi &&
   composer config repositories.drupal composer https://packages.drupal.org/8 &&
   composer config --json extra.installer-paths '{"web/core": ["type:drupal-core"], "web/modules/contrib/{$name}": ["type:drupal-module"], "web/profiles/contrib/{$name}": ["type:drupal-profile"], "web/themes/contrib/{$name}": ["type:drupal-theme"]}' &&
@@ -73,12 +70,14 @@ apps:
     ref: "c763da34278f647d7b66b80c92212e1fc04b5e35"
     groups: [default, entities, services, theme]
     dirs: [app/modules, app/themes]
-    # A site has its own paths for composer/installers.
+    # A site has its own paths for composer/installers. It can also have `vcs` repositories: through the API, Composer
+    # asks GitHub about each of their branches and tags, which used up the hourly limit that all workflows share.
     before_install: &site >-
       composer --no-scripts config --unset scripts &&
       composer config --unset allow-plugins &&
       composer config allow-plugins.composer/installers true &&
-      composer config 'allow-plugins.*' false
+      composer config 'allow-plugins.*' false &&
+      composer config use-github-api false
     why: "site on PHP 8.4: 13 modules and a theme from path repositories, 45 #[Hook] methods"
 
   - name: nidirect
@@ -198,5 +197,6 @@ apps:
       composer config --unset allow-plugins &&
       composer config allow-plugins.composer/installers true &&
       composer config 'allow-plugins.*' false &&
+      composer config use-github-api false &&
       composer require --no-update 'php:>=8.3'
     why: "site of a school of Cornell University: 183 field storages in config/sync, 39 modules and themes"

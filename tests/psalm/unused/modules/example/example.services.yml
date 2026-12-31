@@ -7,3 +7,8 @@ services:
   example.parameter:
     class: '%example.class%'
   Drupal\example\Greeter: ~
+  example.report:
+    class: Drupal\example\Controller\ReportServiceController
+  example.report_alias: '@example.report'
+  acme.report:
+    class: Acme\Report\Report

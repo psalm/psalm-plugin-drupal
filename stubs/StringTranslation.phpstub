@@ -1,0 +1,122 @@
+<?php
+
+// The text is printed as it is. Two things are in Hooks\PlaceholderTaints instead: the arguments, because how they are
+// escaped depends on their keys, and StringTranslationTrait, because Psalm analyzes the body of a trait in its stub.
+
+namespace {
+    /**
+     * @param string $string
+     * @return \Drupal\Core\StringTranslation\TranslatableMarkup
+     *
+     * @psalm-taint-specialize
+     * @psalm-flow ($string) -> return
+     */
+    function t($string, array $args = [], array $options = []) {}
+}
+
+namespace Drupal\Core\StringTranslation {
+    class TranslatableMarkup extends \Drupal\Component\Render\FormattableMarkup
+    {
+        /**
+         * @param string $string
+         *
+         * @psalm-taint-specialize
+         * @psalm-flow ($string) -> return
+         */
+        public function __construct($string, array $arguments = [], array $options = [], ?TranslationInterface $string_translation = NULL) {}
+
+        /**
+         * @return string
+         *
+         * @psalm-taint-specialize
+         * @psalm-flow ($this) -> return
+         */
+        public function render() {}
+
+        /**
+         * @psalm-taint-specialize
+         * @psalm-flow ($this) -> return
+         */
+        public function __toString(): string {}
+    }
+
+    class PluralTranslatableMarkup extends TranslatableMarkup
+    {
+        /**
+         * @param numeric $count
+         * @param string $singular
+         * @param string $plural
+         *
+         * @psalm-taint-specialize
+         * @psalm-flow ($singular, $plural) -> return
+         */
+        public function __construct($count, $singular, $plural, array $args = [], array $options = [], ?TranslationInterface $string_translation = NULL) {}
+
+        /**
+         * Core 11.3 overrides it, and an override does not have the flow of the method it replaces.
+         *
+         * @return string
+         *
+         * @psalm-taint-specialize
+         * @psalm-flow ($this) -> return
+         */
+        public function render() {}
+
+        /**
+         * @param numeric $count
+         * @param string $translated_string
+         * @return static
+         *
+         * @psalm-taint-specialize
+         * @psalm-flow ($translated_string) -> return
+         */
+        public static function createFromTranslatedString($count, $translated_string, array $args = [], array $options = []) {}
+    }
+
+    interface TranslationInterface
+    {
+        /**
+         * @param string $string
+         * @return \Drupal\Core\StringTranslation\TranslatableMarkup
+         *
+         * @psalm-taint-specialize
+         * @psalm-flow ($string) -> return
+         */
+        public function translate($string, array $args = [], array $options = []);
+
+        /**
+         * @param int $count
+         * @param string $singular
+         * @param string $plural
+         * @return \Drupal\Core\StringTranslation\PluralTranslatableMarkup
+         *
+         * @psalm-taint-specialize
+         * @psalm-flow ($singular, $plural) -> return
+         */
+        public function formatPlural($count, $singular, $plural, array $args = [], array $options = []);
+    }
+
+    // Drupal::translation() returns the class, and the flows of the interface are not those of the class
+    class TranslationManager implements TranslationInterface, Translator\TranslatorInterface
+    {
+        /**
+         * @param string $string
+         * @return \Drupal\Core\StringTranslation\TranslatableMarkup
+         *
+         * @psalm-taint-specialize
+         * @psalm-flow ($string) -> return
+         */
+        public function translate($string, array $args = [], array $options = []) {}
+
+        /**
+         * @param int $count
+         * @param string $singular
+         * @param string $plural
+         * @return \Drupal\Core\StringTranslation\PluralTranslatableMarkup
+         *
+         * @psalm-taint-specialize
+         * @psalm-flow ($singular, $plural) -> return
+         */
+        public function formatPlural($count, $singular, $plural, array $args = [], array $options = []) {}
+    }
+}

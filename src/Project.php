@@ -7,6 +7,7 @@ namespace Psalm\DrupalPlugin;
 use Composer\InstalledVersions;
 use Psalm\DrupalPlugin\Entity\Definition;
 use Symfony\Component\Yaml\Exception\ParseException;
+use Symfony\Component\Yaml\Tag\TaggedValue;
 use Symfony\Component\Yaml\Yaml;
 
 /**
@@ -206,6 +207,80 @@ final class Project
         $this->getServices();
 
         return $this->deprecations[$id] ?? null;
+    }
+
+    /**
+     * The services that a *.services.yml file passes to its own services, except optional references and those of a
+     * deprecated service
+     *
+     * @return array<int, string> offset of the `@` in the text => service id
+     */
+    public static function getServiceReferences(string $text): array
+    {
+        // The parser gives no positions, so each reference carries its offset: `@foo` at offset 12 is parsed as
+        // `@12~hash~foo`. `factory: foo:create` has no `@`. No string of the text can look marked, as it cannot hold
+        // the hash of the text, not even with escapes.
+        $mark = '~' . \hash('sha256', $text) . '~';
+
+        // A value in double quotes with a `\` is not marked, also if the `\` ends the line before the `@`
+        $marked = \preg_replace_callback(
+            '/"(?:\\\\\R\s*+)++@(*SKIP)(*FAIL)|@(?!(?<="@)[^"\\\\]*+\\\\)|\bfactory[\'"]?\s*:\s*[\'"]?\K(?!(?<=")[^"\\\\]*+\\\\)(?=[\w.\\\\-]+:\w)/',
+            static fn(array $match): string => $match[0][0] . $match[0][1] . $mark,
+            $text,
+            flags: \PREG_OFFSET_CAPTURE,
+        );
+
+        $references = [];
+        $services = self::getArray(self::parseYaml((string) $marked), 'services') ?? [];
+        foreach (\array_filter($services, \is_array(...)) as $definition) {
+            // Drupal reads nothing else of an alias
+            if (isset($definition['alias']) || isset($definition['deprecated'])) {
+                continue;
+            }
+
+            // As YamlFileLoader of Drupal resolves them: not the names of methods
+            $references += self::findReferences([
+                $definition['arguments'] ?? null,
+                $definition['properties'] ?? null,
+                self::getArray($definition, 'factory')[0] ?? null,
+                self::getArray($definition, 'configurator')[0] ?? null,
+            ], $mark);
+            foreach (\array_filter(self::getArray($definition, 'calls') ?? [], \is_array(...)) as $call) {
+                $references += self::findReferences(
+                    isset($call['method']) ? $call['arguments'] ?? null : $call[1] ?? null,
+                    $mark,
+                );
+            }
+
+            $factory = self::getString($definition, 'factory') ?? '';
+            if (\preg_match('/^(\d+)' . $mark . '([^:]+):[^:]+$/D', $factory, $match) === 1) {
+                $references[(int) $match[1]] = $match[2];
+            }
+        }
+
+        return $references;
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    private static function findReferences(mixed $value, string $mark): array
+    {
+        if ($value instanceof TaggedValue) {
+            return $value->getTag() === 'service_closure' ? self::findReferences($value->getValue(), $mark) : [];
+        }
+
+        if (\is_array($value)) {
+            return \array_replace([], ...\array_map(
+                static fn(mixed $item): array => self::findReferences($item, $mark),
+                \array_values($value),
+            ));
+        }
+
+        // `@@` starts a plain string, `@?` an optional reference and `@>` a closure. Drupal drops a `=` at the end.
+        return \is_string($value) && \preg_match('/^@(\d+)' . $mark . '>?([^@?=>].*?)=?$/D', $value, $match) === 1
+            ? [(int) $match[1] => $match[2]]
+            : [];
     }
 
     /**
@@ -604,12 +679,16 @@ final class Project
      */
     private static function readYaml(string $file): array
     {
-        if (!\is_file($file)) {
-            return [];
-        }
+        return \is_file($file) ? self::parseYaml((string) \file_get_contents($file)) : [];
+    }
 
+    /**
+     * @return array<array-key, mixed>
+     */
+    private static function parseYaml(string $text): array
+    {
         try {
-            return self::arrayOrEmpty(Yaml::parse((string) \file_get_contents($file), Yaml::PARSE_CUSTOM_TAGS));
+            return self::arrayOrEmpty(Yaml::parse($text, Yaml::PARSE_CUSTOM_TAGS));
         } catch (ParseException) {
             return [];
         }

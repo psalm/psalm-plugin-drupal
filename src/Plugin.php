@@ -31,11 +31,14 @@ final class Plugin implements
     private const HANDLERS = [
         Hooks\ClassFileLocator::class,
         Hooks\ServiceReturnTypeProvider::class,
+        Hooks\ServiceReferences::class,
         Hooks\QueryExtenders::class,
         Hooks\RouteParameterTaints::class,
         Hooks\ResponseContentTypes::class,
         Hooks\FormValueTaints::class,
+        Hooks\UrlTaints::class,
         Hooks\RenderArraySinks::class,
+        Hooks\PlaceholderTaints::class,
         Hooks\CallbackReferences::class,
         Hooks\UsedByDrupal::class,
         Hooks\EntityStorageTypes::class,
@@ -91,6 +94,7 @@ final class Plugin implements
         // Before the registration, which asks some handlers for the classes of the project
         Hooks\ClassFileLocator::configure($project);
         Hooks\ServiceReturnTypeProvider::configure($project);
+        Hooks\ServiceReferences::configure($project);
         Hooks\RouteParameterTaints::configure($project);
         Hooks\FormValueTaints::configure($project);
         Hooks\UsedByDrupal::configure($project);

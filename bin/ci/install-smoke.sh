@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Runs the shell steps of "Installation" in README.md in a fresh Drupal project, with the package as Composer would
-# ship this checkout (uncommitted changes of tracked files included). Checks the psalm.xml that init writes, also for a
-# site without custom code, and runs Psalm on the module in tests/smoke:
+# ship this checkout (uncommitted changes of tracked files included). Runs Psalm on the module in tests/smoke, and checks
+# the psalm.xml that init writes, also for a site without custom code and for Drupal in the project directory:
 #   bin/ci/install-smoke.sh 12
 set -euo pipefail
 
@@ -111,4 +111,29 @@ plugin Psalm\DrupalPlugin\Plugin
 configDirectory config/common'
 written=$(config)
 [ "$written" = "$expected" ] || fail "init for a site without custom code wrote: $written"
+
+# Drupal in the project directory, where composer.json names directories that Psalm also guesses for Drupal
+mv web/* .
+ln -s ../core web/core # Composer's autoloader still requires files of core from there
+mkdir -p themes/custom
+# shellcheck disable=SC2016 # the variables are PHP's
+php -r '
+    $composer = json_decode(file_get_contents("composer.json"));
+    $composer->autoload = ["psr-4" => ["Drupal\\" => ["core/", "modules/"]]];
+    file_put_contents("composer.json", json_encode($composer));
+'
+output=$(vendor/bin/psalm --init --force --error-level=1)
+echo "$output"
+expected='source core
+source modules
+source themes/custom
+source profiles
+ignore vendor
+ignore themes/custom/**/tests
+ignore profiles/contrib
+ignore profiles/**/tests
+plugin Psalm\DrupalPlugin\Plugin
+configDirectory config/common'
+written=$(config)
+[ "$written" = "$expected" ] || fail "init for Drupal in the project directory wrote: $written"
 echo "Install smoke passed (Drupal $major)"

@@ -6,6 +6,7 @@ namespace Psalm\DrupalPlugin;
 
 use Composer\InstalledVersions;
 use Composer\Semver\VersionParser;
+use Psalm\DrupalPlugin\Config\ConfigSchema;
 use Psalm\DrupalPlugin\Entity\EntityTypes;
 use Psalm\Internal\Analyzer\FileAnalyzer;
 use Psalm\Internal\Scanner\FileScanner;
@@ -30,6 +31,7 @@ final class Plugin implements
     private const HANDLERS = [
         Hooks\ClassFileLocator::class,
         Hooks\ServiceReturnTypeProvider::class,
+        Hooks\QueryExtenders::class,
         Hooks\RouteParameterTaints::class,
         Hooks\FormValueTaints::class,
         Hooks\UrlTaints::class,
@@ -38,6 +40,7 @@ final class Plugin implements
         Hooks\UsedByDrupal::class,
         Hooks\EntityStorageTypes::class,
         Hooks\EntityFieldTypes::class,
+        Hooks\ConfigTypes::class,
         Hooks\MagicFieldIssues::class,
         Hooks\MarkupConcatenation::class,
         Hooks\AssertedResults::class,
@@ -85,6 +88,7 @@ final class Plugin implements
         Hooks\EntityStorageTypes::configure($entity_types);
         Hooks\EntityFieldTypes::configure($entity_types, $registration->codebase);
         Hooks\AssertedResults::configure($entity_types);
+        Hooks\ConfigTypes::configure(new ConfigSchema($project));
 
         foreach (self::HANDLERS as $handler) {
             \class_exists($handler); // Psalm only registers a class that is already loaded
@@ -98,7 +102,15 @@ final class Plugin implements
         $files = $project->getProceduralFiles();
         $codebase->scanner->addFilesToShallowScan(\array_combine($files, $files));
 
-        foreach ([...\array_values($project->getServices()), ...$entity_types->getClasses()] as $class) {
+        // extend() can name an extender of core in a string only, and Psalm does not scan a class for that
+        $extenders = [
+            'Drupal\Core\Database\Query\PagerSelectExtender',
+            'Drupal\Core\Database\Query\TableSortExtender',
+        ];
+        // An open form tells that the form it extends is open, also if Psalm does not analyze it
+        $open_forms = \array_keys($project->getForms(), false, true);
+        $classes = [...\array_values($project->getServices()), ...$entity_types->getClasses(), ...$extenders, ...$open_forms];
+        foreach ($classes as $class) {
             $codebase->queueClassLikeForScanning($class, false, false);
         }
     }

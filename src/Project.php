@@ -242,29 +242,23 @@ final class Project
     }
 
     /**
-     * The forms that only administrators can open: each of their routes asks for a permission with `restrict access`
+     * The forms that routes name, by their class or as a service
      *
-     * @return array<string, true> class in lower case => true
+     * @return array<string, bool> class => whether only administrators can open it: each of its routes asks for a
+     *     permission with `restrict access`
      */
-    public function getRestrictedForms(): array
+    public function getForms(): array
     {
-        $restricted = [];
-        $open = [];
+        $forms = [];
         foreach ($this->getRoutes() as $route) {
             $form = self::getString(self::getArray($route, 'defaults') ?? [], '_form');
-            if ($form === null) {
-                continue;
-            }
-
-            $class = \strtolower(\ltrim($form, '\\'));
-            if ($this->isRestricted($route)) {
-                $restricted[$class] = true;
-            } else {
-                $open[$class] = true;
+            if ($form !== null) {
+                $class = $this->getServiceClass($form) ?? \ltrim($form, '\\');
+                $forms[$class] = ($forms[$class] ?? true) && $this->isRestricted($route);
             }
         }
 
-        return \array_diff_key($restricted, $open);
+        return $forms;
     }
 
     /**
@@ -405,6 +399,31 @@ final class Project
     }
 
     /**
+     * The types of configuration that core and the extensions define, as their files have them
+     *
+     * @return array<array-key, array<array-key, mixed>> type => definition
+     */
+    public function getConfigTypes(): array
+    {
+        $types = [];
+        $conflicts = [];
+        foreach ([...($this->core === null ? [] : [$this->core]), ...\array_values($this->extensions)] as $directory) {
+            foreach (self::glob($directory . '/config/schema/*.yml') as $file) {
+                foreach (\array_filter(self::readYaml($file), \is_array(...)) as $type => $definition) {
+                    if (($types[$type] ?? $definition) !== $definition) {
+                        $conflicts[$type] = [];
+                    }
+
+                    $types[$type] = $definition;
+                }
+            }
+        }
+
+        // In Drupal the last module wins, and which one is the last depends on the site
+        return \array_replace($types, $conflicts);
+    }
+
+    /**
      * @return list<string>
      */
     public function getServiceFiles(): array
@@ -430,7 +449,7 @@ final class Project
     /**
      * @param array<array-key, mixed> $data
      */
-    private static function getString(array $data, string $key): ?string
+    public static function getString(array $data, string $key): ?string
     {
         return \is_string($data[$key] ?? null) ? $data[$key] : null;
     }
@@ -439,7 +458,7 @@ final class Project
      * @param array<array-key, mixed> $data
      * @return array<array-key, mixed>|null
      */
-    private static function getArray(array $data, string $key): ?array
+    public static function getArray(array $data, string $key): ?array
     {
         return \is_array($data[$key] ?? null) ? $data[$key] : null;
     }

@@ -1,7 +1,8 @@
 name: Ecosystem diff
 
 # Compares the issues on the real projects of tests/ecosystem/apps.yml before and after a pull request: the group
-# `default` for every change of the plugin, others after a comment like `/ecosystem-diff full` (`help` lists them).
+# `default` and those that `paths` of the list adds for the changed files, or more after a comment like
+# `/ecosystem-diff full` (`help` lists them).
 # Who may start it, and which job gets which token: https://github.com/psalm/ecosystem-diff#security
 
 on:

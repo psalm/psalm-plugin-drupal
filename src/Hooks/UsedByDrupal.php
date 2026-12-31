@@ -6,16 +6,18 @@ namespace Psalm\DrupalPlugin\Hooks;
 
 use Psalm\Codebase;
 use Psalm\DrupalPlugin\Project;
+use Psalm\Internal\MethodIdentifier;
 use Psalm\Plugin\EventHandler\AfterCodebasePopulatedInterface;
 use Psalm\Plugin\EventHandler\Event\AfterCodebasePopulatedEvent;
 use Psalm\Storage\AttributeStorage;
 use Psalm\Storage\ClassLikeStorage;
+use Psalm\Storage\MethodStorage;
 use Psalm\Type\Atomic\TKeyedArray;
 
 /**
  * Tells the detection of unused code what Drupal calls: what the YAML files of a module name, the plugins that Drupal
- * discovers by their namespace, the methods of a #[Hook], and the routes and console commands that it finds by their
- * attribute.
+ * discovers by their namespace, the methods of a #[Hook], the commands and hooks of Drush, and the routes and console
+ * commands that it finds by their attribute.
  */
 final class UsedByDrupal implements AfterCodebasePopulatedInterface
 {
@@ -38,6 +40,15 @@ final class UsedByDrupal implements AfterCodebasePopulatedInterface
     private const HOOK = 'drupal\core\hook\attribute\hook';
     private const COMMAND = 'symfony\component\console\attribute\ascommand';
     private const ROUTE = 'symfony\component\routing\attribute\route';
+    /** Drush calls the static handle() of an attribute class, which a subclass inherits, so a subclass counts too */
+    private const DRUSH = [
+        'consolidation\annotatedcommand\attributes\command',
+        'consolidation\annotatedcommand\attributes\hook',
+        'drush\attributes\command',
+        'drush\attributes\hook',
+    ];
+    /** At the start of a line of a docblock */
+    private const IN_DRUSH_ANNOTATION = '~^(?:/\*)?[*\s]*@(?:command|hook)(?!\S)~m';
     private const SUBSCRIBER = 'symfony\component\eventdispatcher\eventsubscriberinterface';
     private const SERVICE_MODIFIER = 'drupal\core\dependencyinjection\servicemodifierinterface';
     private const SERVICE_PROVIDER = 'drupal\core\dependencyinjection\serviceproviderinterface';
@@ -119,7 +130,7 @@ final class UsedByDrupal implements AfterCodebasePopulatedInterface
             if (
                 ($kind === 'Command' && $attribute_name === self::COMMAND)
                 || (($kind === 'Controller' || $kind === 'Form')
-                    && self::isInstanceOf($codebase, $attribute_name, self::ROUTE))
+                    && self::isRoute($codebase, $attribute))
             ) {
                 self::referenceCreation($codebase, $storage->name, $info);
             } elseif (self::isInstanceOf($codebase, $attribute_name, self::HOOK)) {
@@ -131,13 +142,27 @@ final class UsedByDrupal implements AfterCodebasePopulatedInterface
             }
         }
 
+        // In `Drush` itself Drush searches no directory but these two
+        $has_commands = $kind === 'Commands'
+            || ($kind === 'Drush' && (!isset($namespace[4]) || \in_array($namespace[3], ['Commands', 'Hooks'], true)));
+
         // With the methods of traits and parents, which core also finds on the class
         foreach ($storage->declaring_method_ids as $name => $method_id) {
             $declaring_storage = $codebase->classlike_storage_provider->get($method_id->fq_class_name);
-            foreach ($declaring_storage->methods[$method_id->method_name]->attributes ?? [] as $attribute) {
+            $method = $declaring_storage->methods[$method_id->method_name] ?? null;
+            if ($method === null) {
+                continue;
+            }
+
+            // Not addReferenceToFunctionLike(): Drush also reads what a command returns
+            if ($has_commands && self::isDrushMethod($codebase, $storage->appearing_method_ids[$name], $method)) {
+                $codebase->methodExists($storage->name . '::' . $name, source_file_path: $info);
+            }
+
+            foreach ($method->attributes as $attribute) {
                 $attribute_name = \strtolower($attribute->fq_class_name);
                 // Core does not read the methods of a form
-                $is_route = $kind === 'Controller' && self::isInstanceOf($codebase, $attribute_name, self::ROUTE);
+                $is_route = $kind === 'Controller' && self::isRoute($codebase, $attribute);
                 if ($is_route) {
                     self::referenceCreation($codebase, $storage->name, $info);
                 }
@@ -217,6 +242,43 @@ final class UsedByDrupal implements AfterCodebasePopulatedInterface
         \preg_match_all(self::EXPORTED, $export[1] ?? '', $matches);
 
         return \array_fill_keys($matches[1], true);
+    }
+
+    /** Whether Drush runs the method as a command or around one */
+    private static function isDrushMethod(Codebase $codebase, MethodIdentifier $appearing, MethodStorage $method): bool
+    {
+        // `use T { report as public; }`, also in a parent, leaves the method with the visibility of the trait
+        $visibility = $codebase->classlike_storage_provider->get($appearing->fq_class_name)
+            ->trait_visibility_map[$appearing->method_name] ?? $method->visibility;
+        if ($visibility !== 1 || $method->is_static) {
+            return false;
+        }
+
+        foreach ($method->attributes as $attribute) {
+            foreach (self::DRUSH as $class) {
+                if (self::isInstanceOf($codebase, \strtolower($attribute->fq_class_name), $class)) {
+                    return true;
+                }
+            }
+        }
+
+        // Drush reads the annotations only of a method without attributes
+        $location = $method->stmt_location;
+        if ($method->attributes !== [] || $location?->docblock_start === null) {
+            return false;
+        }
+
+        // Not from the disk: the offsets are those of the text that Psalm parsed, such as an editor buffer
+        $length = $location->raw_file_start - $location->docblock_start;
+        $text = \substr($codebase->getFileContents($location->file_path), $location->docblock_start, $length);
+
+        // Without the comments between the docblock and the method
+        return \preg_match(self::IN_DRUSH_ANNOTATION, \explode('*/', $text)[0]) === 1;
+    }
+
+    public static function isRoute(Codebase $codebase, AttributeStorage $attribute): bool
+    {
+        return self::isInstanceOf($codebase, \strtolower($attribute->fq_class_name), self::ROUTE);
     }
 
     /** Core reads #[Route] and #[Hook] with ReflectionAttribute::IS_INSTANCEOF, so a subclass counts too */

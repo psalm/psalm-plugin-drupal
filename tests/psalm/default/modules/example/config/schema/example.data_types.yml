@@ -1,0 +1,11 @@
+# Drupal reads every YAML file in this directory
+example.base:
+  type: config_object
+  mapping:
+    inherited: {type: string}
+    changed: {type: string}
+    nested:
+      type: mapping
+      mapping:
+        kept: {type: integer}
+        changed: {type: string}

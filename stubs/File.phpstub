@@ -1,0 +1,56 @@
+<?php
+
+namespace Drupal\Core\File;
+
+interface FileSystemInterface
+{
+    /**
+     * @param string $path
+     * @return true
+     *
+     * @psalm-taint-sink file $path
+     */
+    public function delete($path);
+
+    /**
+     * @param string $path
+     * @param callable|null $callback
+     * @return true
+     *
+     * @psalm-taint-sink file $path
+     */
+    public function deleteRecursive($path, ?callable $callback = NULL);
+
+    /**
+     * @param string $uri
+     * @param resource $context
+     * @return bool
+     *
+     * @psalm-taint-sink file $uri
+     */
+    public function unlink($uri, $context = NULL);
+}
+
+namespace Drupal\Core\Routing;
+
+class TrustedRedirectResponse extends \Drupal\Core\Routing\CacheableSecuredRedirectResponse
+{
+    /**
+     * RedirectResponse has no sink here: RedirectResponseSubscriber only lets it leave the site if it is trusted.
+     *
+     * @param string $url
+     * @param int $status
+     * @param array $headers
+     *
+     * @psalm-taint-sink redirect $url
+     */
+    public function __construct($url, $status = 302, $headers = []) {}
+
+    /**
+     * @param string $url
+     * @return $this
+     *
+     * @psalm-taint-sink redirect $url
+     */
+    public function setTrustedTargetUrl($url) {}
+}

@@ -1,0 +1,55 @@
+{
+  "name": "psalm/plugin-drupal",
+  "description": "A Psalm plugin for Drupal: types, taint analysis and unused code",
+  "license": "MIT",
+  "type": "psalm-plugin",
+  "require": {
+    "php": "^8.3",
+    "ext-simplexml": "*",
+    "composer-runtime-api": "^2.2",
+    "nikic/php-parser": "^5.0",
+    "psalm/psalm-plugin-api": "^0.5.9",
+    "symfony/yaml": "^6.4 || ^7.0 || ^8.0",
+    "vimeo/psalm": "^7.54"
+  },
+  "require-dev": {
+    "drupal/core": "^11.0",
+    "psalm/tester": "^0.2"
+  },
+  "autoload": {
+    "psr-4": {
+      "Psalm\\DrupalPlugin\\": "src/"
+    }
+  },
+  "config": {
+    "sort-packages": true,
+    "policy": {
+      "advisories": {
+        "ignore": ["masterminds/html5"]
+      }
+    },
+    "allow-plugins": {
+      "symfony/runtime": false,
+      "drupal/core-composer-scaffold": false,
+      "php-http/discovery": false
+    }
+  },
+  "extra": {
+    "psalm": {
+      "pluginClass": "Psalm\\DrupalPlugin\\Plugin"
+    }
+  },
+  "scripts": {
+    "analyze": "psalm --no-progress",
+    "check": [
+      "@analyze",
+      "@test"
+    ],
+    "test": "psalm-tester run"
+  },
+  "scripts-descriptions": {
+    "analyze": "Analyze the code of the plugin with Psalm.",
+    "check": "Everything CI runs.",
+    "test": "Run the fixtures in tests/psalm against the plugin."
+  }
+}

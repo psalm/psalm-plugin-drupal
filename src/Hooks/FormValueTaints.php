@@ -1,0 +1,90 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Psalm\DrupalPlugin\Hooks;
+
+use Override;
+use Psalm\Codebase;
+use Psalm\CodeLocation;
+use Psalm\DrupalPlugin\Project;
+use Psalm\Plugin\EventHandler\AfterMethodCallAnalysisInterface;
+use Psalm\Plugin\EventHandler\Event\AfterMethodCallAnalysisEvent;
+
+use function explode;
+use function str_ends_with;
+use function strtolower;
+
+/**
+ * What a visitor submits in a form is input: Drupal validates the values, but text stays the text of the visitor.
+ *
+ * It is not input in a form that configures the site. Those need a permission of administrators, and the Drupal
+ * security team does not count what an administrator can do as a vulnerability. Everything a plugin does with its
+ * configuration would be reported otherwise.
+ */
+final class FormValueTaints implements AfterMethodCallAnalysisInterface
+{
+    private const FORM_STATE = 'Drupal\Core\Form\FormStateInterface';
+    private const METHODS = ['getvalue' => true, 'getvalues' => true, 'getuserinput' => true];
+
+    private const CONFIG_FORM = 'Drupal\Core\Form\ConfigFormBase';
+    private const PLUGIN_FORM = 'Drupal\Core\Plugin\PluginFormInterface';
+    private const ENTITY_FORM = 'Drupal\Core\Entity\EntityForm';
+    private const CONTENT_ENTITY_FORM = 'Drupal\Core\Entity\ContentEntityForm';
+
+    /** @var array<string, true> */
+    private static array $restricted_forms = [];
+
+    public static function configure(Project $project): void
+    {
+        self::$restricted_forms = $project->getRestrictedForms();
+    }
+
+    #[Override]
+    public static function afterMethodCallAnalysis(AfterMethodCallAnalysisEvent $event): void
+    {
+        [$class, $method] = explode('::', $event->getMethodId(), 2) + [1 => ''];
+        $type = $event->getReturnTypeCandidate();
+        $codebase = $event->getCodebase();
+        $source = $event->getStatementsSource();
+        if ($type === null
+            || !isset(self::METHODS[strtolower($method)])
+            || !$codebase->tracksTaintFlow($source)
+            || !self::isA($codebase, $class, self::FORM_STATE)
+        ) {
+            return;
+        }
+
+        $context = $event->getContext();
+        if (($context->self !== null && self::isConfiguration($codebase, $context->self))
+            // In a trait for plugins, the class is the trait
+            || ($context->calling_method_id !== null
+                && str_ends_with($context->calling_method_id, 'configurationform'))
+        ) {
+            return;
+        }
+
+        $event->setReturnTypeCandidate($codebase->addTaintSource(
+            $type,
+            'drupal:' . self::FORM_STATE . '::' . $method,
+            new CodeLocation($source, $event->getExpr()),
+        ));
+    }
+
+    private static function isConfiguration(Codebase $codebase, string $class): bool
+    {
+        return isset(self::$restricted_forms[strtolower($class)])
+            || self::isA($codebase, $class, self::CONFIG_FORM)
+            || self::isA($codebase, $class, self::PLUGIN_FORM)
+            || (self::isA($codebase, $class, self::ENTITY_FORM)
+                && !self::isA($codebase, $class, self::CONTENT_ENTITY_FORM));
+    }
+
+    private static function isA(Codebase $codebase, string $class, string $parent): bool
+    {
+        return strtolower($class) === strtolower($parent)
+            || ($codebase->classOrInterfaceExists($class)
+                && $codebase->classOrInterfaceExists($parent)
+                && ($codebase->classExtends($class, $parent) || $codebase->classImplements($class, $parent)));
+    }
+}

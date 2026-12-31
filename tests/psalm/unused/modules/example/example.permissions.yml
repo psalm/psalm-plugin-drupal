@@ -1,0 +1,5 @@
+use example:
+  title: 'Use example'
+administer example:
+  title: 'Administer example'
+  restrict access: true

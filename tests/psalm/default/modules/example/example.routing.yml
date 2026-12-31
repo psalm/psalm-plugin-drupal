@@ -1,0 +1,28 @@
+example.hello:
+  path: '/hello/{name}/{count}/{item}'
+  defaults:
+    _controller: '\Drupal\example\Controller\HelloController::hello'
+  requirements:
+    _permission: 'use example'
+  options:
+    parameters:
+      item:
+        type: 'example_item'
+example.admin:
+  path: '/admin/hello/{name}'
+  defaults:
+    _controller: '\Drupal\example\Controller\HelloController::admin'
+  requirements:
+    _permission: 'administer example'
+example.visitor_form:
+  path: '/form'
+  defaults:
+    _form: '\Drupal\example\Form\VisitorForm'
+  requirements:
+    _permission: 'use example+administer example'
+example.admin_form:
+  path: '/admin/form'
+  defaults:
+    _form: '\Drupal\example\Form\AdminForm'
+  requirements:
+    _permission: 'use example,administer example'

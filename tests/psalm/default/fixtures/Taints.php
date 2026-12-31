@@ -1,0 +1,57 @@
+<?php // Input of a request must not reach SQL, HTML, code, files or a trusted redirect
+
+declare(strict_types=1);
+
+namespace Drupal\example\Taints;
+
+use Drupal\Component\Utility\Html;
+use Drupal\Component\Utility\Xss;
+use Drupal\Core\Database\Connection;
+use Drupal\Core\File\FileSystemInterface;
+use Drupal\Core\Render\Markup;
+use Drupal\Core\Routing\TrustedRedirectResponse;
+use Symfony\Component\HttpFoundation\Request;
+
+function database(Connection $database, Request $request): void
+{
+    $name = $request->query->getString('name');
+    $database->query("SELECT * FROM {users} WHERE name = '$name'"); // error: TaintedSql "Detected tainted SQL"
+    $database->query('SELECT * FROM {users} WHERE name = :name', [':name' => $name]);
+
+    $select = $database->select('users', 'u');
+    $select->addExpression("MAX($name)"); // error: TaintedSql "Detected tainted SQL"
+    $select->where("u.name = '$name'"); // error: TaintedSql "Detected tainted SQL"
+    $select->condition('u.name', $name);
+}
+
+function html(Request $request): void
+{
+    $text = (string) $request->request->get('text');
+    Markup::create($text); // error: TaintedHtml "Detected tainted HTML"
+    Markup::create(Html::escape($text));
+    Markup::create(Xss::filter($text));
+}
+
+/** @return array<string, mixed> */
+function render(Request $request): array
+{
+    $text = $request->query->getString('text');
+
+    return [
+        // The renderer filters it
+        'markup' => ['#markup' => $text],
+        'template' => ['#type' => 'inline_template', '#template' => $text], // error: TaintedEval "Detected tainted code passed to eval or similar"
+        'context' => ['#type' => 'inline_template', '#template' => '{{ text }}', '#context' => ['text' => $text]],
+        'callback' => ['#pre_render' => [$text]], // error: TaintedCallable "Detected tainted text"
+    ];
+}
+
+function redirect(Request $request): TrustedRedirectResponse
+{
+    return new TrustedRedirectResponse($request->query->getString('to')); // error: TaintedRedirect "Detected tainted redirect target"
+}
+
+function files(FileSystemInterface $files, Request $request): void
+{
+    $files->delete($request->query->getString('file')); // error: TaintedFile "Detected tainted file handling"
+}

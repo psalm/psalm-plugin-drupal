@@ -1,0 +1,9 @@
+services:
+  example.greeter:
+    class: Drupal\example\Greeter
+  example.alias: '@example.greeter'
+  example.child:
+    parent: example.greeter
+  example.parameter:
+    class: '%example.class%'
+  Drupal\example\Greeter: ~

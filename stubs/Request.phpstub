@@ -1,0 +1,79 @@
+<?php
+
+namespace Symfony\Component\HttpFoundation;
+
+/**
+ * The query string, the POST data and the cookies. ParameterBag has no source: it also holds the route attributes.
+ */
+final class InputBag extends ParameterBag
+{
+    /**
+     * @param string|int|float|bool|null $default
+     * @return string|int|float|bool|null
+     *
+     * @psalm-taint-source input
+     */
+    public function get(string $key, mixed $default = null): string|int|float|bool|null {}
+
+    /**
+     * @return array<array-key, mixed>
+     *
+     * @psalm-taint-source input
+     */
+    public function all(?string $key = null): array {}
+
+    /**
+     * @psalm-taint-source input
+     */
+    public function getString(string $key, string $default = ''): string {}
+}
+
+class HeaderBag implements \IteratorAggregate, \Countable
+{
+    /**
+     * @psalm-taint-source input
+     */
+    public function get(string $key, ?string $default = null): ?string {}
+}
+
+class Request
+{
+    /**
+     * @template TAsResource as bool
+     * @param TAsResource $asResource
+     * @return (TAsResource is true ? resource : string)
+     *
+     * @psalm-taint-source input
+     */
+    public function getContent(bool $asResource = false) {}
+}
+
+class Response
+{
+    /**
+     * @psalm-taint-sink html $content
+     */
+    public function __construct(?string $content = '', int $status = 200, array $headers = []) {}
+
+    /**
+     * @return $this
+     *
+     * @psalm-taint-sink html $content
+     */
+    public function setContent(?string $content): static {}
+}
+
+namespace Symfony\Component\HttpFoundation\File;
+
+class UploadedFile extends File
+{
+    /**
+     * @psalm-taint-source input
+     */
+    public function getClientOriginalName(): string {}
+
+    /**
+     * @psalm-taint-source input
+     */
+    public function getClientMimeType(): string {}
+}

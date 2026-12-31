@@ -1,0 +1,87 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Psalm\DrupalPlugin;
+
+use Override;
+use Psalm\Internal\Analyzer\FileAnalyzer;
+use Psalm\Internal\Scanner\FileScanner;
+use Psalm\Plugin\FileExtensionsInterface;
+use Psalm\Plugin\PluginEntryPointInterface;
+use Psalm\Plugin\PluginFileExtensionsInterface;
+use Psalm\Plugin\PluginFileReads;
+use Psalm\Plugin\PluginFileReadsInterface;
+use Psalm\PluginRegistrationSocket;
+use SimpleXMLElement;
+
+use function array_combine;
+use function class_exists;
+
+/**
+ * @api
+ */
+final class Plugin implements PluginEntryPointInterface, PluginFileExtensionsInterface, PluginFileReadsInterface
+{
+    private const HANDLERS = [
+        Hooks\ClassFileLocator::class,
+        Hooks\ServiceReturnTypeProvider::class,
+        Hooks\RouteParameterTaints::class,
+        Hooks\FormValueTaints::class,
+        Hooks\RenderArraySinks::class,
+        Hooks\CallbackReferences::class,
+        Hooks\UsedByDrupal::class,
+    ];
+
+    /** The extensions of PHP files in Drupal, besides .php */
+    private const FILE_EXTENSIONS = ['module', 'inc', 'install', 'theme', 'profile', 'engine'];
+
+    #[Override]
+    public function __invoke(PluginRegistrationSocket $registration, ?SimpleXMLElement $config = null): void
+    {
+        $root = (string) ($config->drupalRoot ?? '');
+        $project = Project::find($registration->config->base_dir, $root === '' ? null : $root);
+
+        foreach (Project::glob(__DIR__ . '/../stubs/*.phpstub') as $stub) {
+            $registration->addStubFile($stub);
+        }
+
+        foreach (self::HANDLERS as $handler) {
+            class_exists($handler); // Psalm only registers a class that is already loaded
+            $registration->registerHooksFromClass($handler);
+        }
+
+        Hooks\ClassFileLocator::configure($project);
+        Hooks\ServiceReturnTypeProvider::configure($project);
+        Hooks\RouteParameterTaints::configure($project);
+        Hooks\FormValueTaints::configure($project);
+        Hooks\UsedByDrupal::configure($project);
+
+        // Drupal includes these files itself, so their functions and constants are known everywhere
+        $codebase = $registration->codebase;
+        $codebase->all_functions_global = true;
+        $codebase->all_constants_global = true;
+        $files = $project->getProceduralFiles();
+        $codebase->scanner->addFilesToShallowScan(array_combine($files, $files));
+
+        foreach ($project->getServices() as $class) {
+            $codebase->queueClassLikeForScanning($class, false, false);
+        }
+    }
+
+    #[Override]
+    public function processFileExtensions(FileExtensionsInterface $fileExtensions, ?SimpleXMLElement $config = null): void
+    {
+        foreach (self::FILE_EXTENSIONS as $extension) {
+            $fileExtensions->addFileTypeScanner($extension, FileScanner::class);
+            $fileExtensions->addFileTypeAnalyzer($extension, FileAnalyzer::class);
+        }
+    }
+
+    #[Override]
+    public function getFileReads(?SimpleXMLElement $config = null): PluginFileReads
+    {
+        // Where core and the modules are depends on the project, so this cannot be a complete list
+        return PluginFileReads::atLeast([]);
+    }
+}

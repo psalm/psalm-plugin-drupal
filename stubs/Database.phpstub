@@ -1,0 +1,113 @@
+<?php
+
+namespace Drupal\Core\Database;
+
+abstract class Connection
+{
+    /**
+     * @param string $query
+     * @param array $args
+     * @param array $options
+     * @return \Drupal\Core\Database\StatementInterface|null
+     *
+     * @psalm-taint-sink sql $query
+     */
+    public function query($query, array $args = [], $options = []) {}
+
+    /**
+     * @param string $query
+     * @param int $from
+     * @param int $count
+     * @return \Drupal\Core\Database\StatementInterface
+     *
+     * @psalm-taint-sink sql $query
+     */
+    abstract public function queryRange($query, $from, $count, array $args = [], array $options = []);
+
+    /**
+     * @param string $table
+     * @return string
+     *
+     * @psalm-flow ($table) -> return
+     * @psalm-taint-escape sql
+     */
+    public function escapeTable($table) {}
+
+    /**
+     * @param string $field
+     * @return string
+     *
+     * @psalm-flow ($field) -> return
+     * @psalm-taint-escape sql
+     */
+    public function escapeField($field) {}
+}
+
+namespace Drupal\Core\Database\Query;
+
+interface ConditionInterface
+{
+    /**
+     * @param string $snippet
+     * @param array $args
+     * @return $this
+     *
+     * @psalm-taint-sink sql $snippet
+     */
+    public function where($snippet, $args = []);
+}
+
+interface SelectInterface extends ConditionInterface, AlterableInterface, ExtendableInterface, PlaceholderInterface
+{
+    /**
+     * @param string $expression
+     * @param string $alias
+     * @param array $arguments
+     * @return string
+     *
+     * @psalm-taint-sink sql $expression
+     */
+    public function addExpression($expression, $alias = NULL, $arguments = []);
+
+    /**
+     * @param \Drupal\Core\Database\Query\SelectInterface|string $table
+     * @param string|null $alias
+     * @param string|null $condition
+     * @param array $arguments
+     * @return string
+     *
+     * @psalm-taint-sink sql $condition
+     */
+    public function join($table, $alias = NULL, $condition = NULL, $arguments = []);
+
+    /**
+     * @param \Drupal\Core\Database\Query\SelectInterface|string $table
+     * @param string|null $alias
+     * @param string|null $condition
+     * @param array $arguments
+     * @return string
+     *
+     * @psalm-taint-sink sql $condition
+     */
+    public function innerJoin($table, $alias = NULL, $condition = NULL, $arguments = []);
+
+    /**
+     * @param \Drupal\Core\Database\Query\SelectInterface|string $table
+     * @param string|null $alias
+     * @param string|null $condition
+     * @param array $arguments
+     * @return string
+     *
+     * @psalm-taint-sink sql $condition
+     */
+    public function leftJoin($table, $alias = NULL, $condition = NULL, $arguments = []);
+
+    /**
+     * @param string $snippet
+     * @param array $args
+     * @return $this
+     *
+     * @psalm-taint-sink sql $snippet
+     */
+    public function having($snippet, $args = []);
+}

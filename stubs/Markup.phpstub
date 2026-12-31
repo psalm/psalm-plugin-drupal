@@ -1,0 +1,108 @@
+<?php
+
+namespace Drupal\Core\Render;
+
+final class Markup implements \Drupal\Component\Render\MarkupInterface, \Countable
+{
+    /**
+     * Twig and the renderer print the object as it is.
+     *
+     * @param mixed $string
+     * @return string|\Drupal\Component\Render\MarkupInterface
+     *
+     * @psalm-taint-sink html $string
+     */
+    public static function create($string) {}
+}
+
+namespace Drupal\Component\Render;
+
+class FormattableMarkup implements MarkupInterface, \Countable
+{
+    /**
+     * The arguments are escaped, the string is not.
+     *
+     * @param string $string
+     *
+     * @psalm-taint-sink html $string
+     */
+    public function __construct($string, array $arguments) {}
+}
+
+namespace Drupal\Component\Utility;
+
+class Html
+{
+    /**
+     * @psalm-pure
+     * @psalm-flow ($text) -> return
+     * @psalm-taint-escape html
+     * @psalm-taint-escape has_quotes
+     */
+    public static function escape(string $text): string {}
+
+    /**
+     * @param mixed $class
+     * @return string
+     *
+     * @psalm-flow ($class) -> return
+     * @psalm-taint-escape html
+     * @psalm-taint-escape has_quotes
+     */
+    public static function getClass($class) {}
+
+    /**
+     * @param string $id
+     * @return string
+     *
+     * @psalm-flow ($id) -> return
+     * @psalm-taint-escape html
+     * @psalm-taint-escape has_quotes
+     */
+    public static function getId($id) {}
+
+    /**
+     * @param string $id
+     * @return string
+     *
+     * @psalm-flow ($id) -> return
+     * @psalm-taint-escape html
+     * @psalm-taint-escape has_quotes
+     */
+    public static function getUniqueId($id) {}
+}
+
+class Xss
+{
+    /**
+     * @param string $string
+     * @param string[]|null $allowed_html_tags
+     * @return string
+     *
+     * @psalm-flow ($string) -> return
+     * @psalm-taint-escape html
+     */
+    public static function filter($string, ?array $allowed_html_tags = NULL) {}
+
+    /**
+     * @param string $string
+     * @return string
+     *
+     * @psalm-flow ($string) -> return
+     * @psalm-taint-escape html
+     */
+    public static function filterAdmin($string) {}
+}
+
+class UrlHelper
+{
+    /**
+     * @param string $string
+     * @return string
+     *
+     * @psalm-flow ($string) -> return
+     * @psalm-taint-escape html
+     * @psalm-taint-escape has_quotes
+     */
+    public static function filterBadProtocol($string) {}
+}

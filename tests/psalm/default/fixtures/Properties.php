@@ -13,6 +13,7 @@ use Drupal\Core\Form\FormStateInterface;
 use Drupal\Core\Plugin\PluginBase;
 use Drupal\Core\Render\RendererInterface;
 use Drupal\Core\StringTranslation\StringTranslationTrait;
+use Drupal\Core\StringTranslation\TranslationManager;
 use Symfony\Component\DependencyInjection\ContainerInterface;
 
 /** ControllerBase sets its services when a method asks for them */
@@ -75,6 +76,14 @@ final class BuiltForm extends FormBase
 final class WithoutParent extends PluginBase // error: PropertyNotSetInConstructor "Property Properties\WithoutParent::$configuration is not defined in constructor of Properties\WithoutParent or in any methods called in the constructor", PropertyNotSetInConstructor "Property Properties\WithoutParent::$pluginDefinition is not defined in constructor of Properties\WithoutParent or in any methods called in the constructor", PropertyNotSetInConstructor "Property Properties\WithoutParent::$pluginId is not defined in constructor of Properties\WithoutParent or in any methods called in the constructor"
 {
     public function __construct(protected ConfigFactoryInterface $factory)
+    {
+    }
+}
+
+/** The same, and a stub of the base class does not hide its constructor */
+final class TranslationsWithoutParent extends TranslationManager // error: PropertyNotSetInConstructor "Property Properties\TranslationsWithoutParent::$defaultLangcode is not defined in constructor of Properties\TranslationsWithoutParent or in any methods called in the constructor"
+{
+    public function __construct()
     {
     }
 }

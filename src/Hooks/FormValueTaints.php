@@ -37,7 +37,11 @@ final class FormValueTaints implements AfterCodebasePopulatedInterface, AfterMet
 
     public static function configure(Project $project): void
     {
-        self::$forms = \array_change_key_case($project->getForms());
+        self::$forms = [];
+        foreach ($project->getForms() as $form => $restricted) {
+            $class = \strtolower($form);
+            self::$forms[$class] = (self::$forms[$class] ?? true) && $restricted;
+        }
     }
 
     /**
@@ -50,17 +54,20 @@ final class FormValueTaints implements AfterCodebasePopulatedInterface, AfterMet
         self::$restricted = [];
         foreach ($codebase->classlike_storage_provider->getAll() as $class => $storage) {
             $restricted = self::$forms[$class] ?? null;
-            foreach ($restricted === null ? $storage->attributes : [] as $attribute) {
-                // Who can open a route in an attribute is not known
-                if (UsedByDrupal::isRoute($codebase, $attribute)) {
-                    $restricted = false;
-                }
+            $in_attribute = false;
+            foreach ($storage->attributes as $attribute) {
+                $in_attribute = $in_attribute || UsedByDrupal::isRoute($codebase, $attribute);
             }
 
-            if ($restricted !== null) {
-                foreach ([$class, ...\array_keys($storage->parent_classes)] as $name) {
-                    self::$restricted[$name] = (self::$restricted[$name] ?? true) && $restricted;
-                }
+            if ($restricted === null && !$in_attribute) {
+                continue;
+            }
+
+            foreach ([$class, ...\array_keys($storage->parent_classes)] as $name) {
+                // Who can open a route in an attribute is not known, so it only counts for a class without a route in YAML
+                self::$restricted[$name] = (self::$restricted[$name] ?? true)
+                    && ($restricted ?? true)
+                    && (!$in_attribute || isset(self::$forms[$name]));
             }
         }
     }

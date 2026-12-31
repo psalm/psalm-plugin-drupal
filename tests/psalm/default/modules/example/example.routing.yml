@@ -20,6 +20,13 @@ example.visitor_form:
     _form: '\Drupal\example\Form\VisitorForm'
   requirements:
     _permission: 'use example+administer example'
+# PHP does not care about the case of a class
+example.visitor_form.admin:
+  path: '/admin/visitor-form'
+  defaults:
+    _form: '\Drupal\example\Form\visitorForm'
+  requirements:
+    _permission: 'administer example'
 example.admin_form:
   path: '/admin/form'
   defaults:
@@ -62,10 +69,10 @@ example.guest_admin_form:
     _form: '\Drupal\example\Form\GuestAdminForm'
   requirements:
     _permission: 'administer example'
-example.attribute_admin_form:
-  path: '/admin/attribute'
+example.attribute_form.admin:
+  path: '/admin/attribute/form'
   defaults:
-    _form: '\Drupal\example\Form\AttributeAdminForm'
+    _form: '\Drupal\example\Form\AttributeForm'
   requirements:
     _permission: 'administer example'
 example.report:

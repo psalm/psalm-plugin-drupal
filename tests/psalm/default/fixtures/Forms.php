@@ -69,7 +69,7 @@ abstract class GuestBaseForm extends FormBase
 
 abstract class GuestAdminForm extends GuestBaseForm {}
 
-/** The plugin does not read who can open a route in an attribute */
+/** The form that extends it also has a route in an attribute, and the plugin does not read who can open that one */
 abstract class AttributeBaseForm extends FormBase
 {
     public function submitForm(array &$form, FormStateInterface $form_state): void
@@ -78,7 +78,31 @@ abstract class AttributeBaseForm extends FormBase
     }
 }
 
-abstract class AttributeAdminForm extends AttributeBaseForm {}
-
 #[Route(path: '/attribute', name: 'example.attribute_form', requirements: ['_permission' => 'use example'])]
-abstract class AttributeForm extends AttributeBaseForm {}
+final class AttributeForm extends AttributeBaseForm
+{
+    public function getFormId(): string
+    {
+        return 'example_attribute';
+    }
+
+    public function buildForm(array $form, FormStateInterface $form_state): array
+    {
+        return $form;
+    }
+}
+
+/** Such a route changes nothing for AdminForm, which has its own */
+#[Route(path: '/admin/attribute', name: 'example.admin_attribute_form', requirements: ['_permission' => 'administer example'])]
+final class AdminAttributeForm extends AdminForm
+{
+    public function getFormId(): string
+    {
+        return 'example_admin_attribute';
+    }
+
+    public function buildForm(array $form, FormStateInterface $form_state): array
+    {
+        return $form;
+    }
+}

@@ -172,3 +172,22 @@ class Merge extends Query implements ConditionInterface
      */
     public function expression($field, $expression, ?array $arguments = NULL) {}
 }
+
+// @todo-by 2027-06-01 remove PagerSelectExtender if core has `@return $this`: https://github.com/psalm/psalm-plugin-drupal/issues/107
+// The constructor is here for the same reason as in Update
+class PagerSelectExtender extends SelectExtender
+{
+    public function __construct(SelectInterface $query, \Drupal\Core\Database\Connection $connection) {}
+
+    /**
+     * @param int|false $limit
+     * @return $this
+     */
+    public function limit($limit = 10) {}
+
+    /**
+     * @param int $element
+     * @return $this
+     */
+    public function element($element) {}
+}

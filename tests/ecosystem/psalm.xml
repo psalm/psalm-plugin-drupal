@@ -1,0 +1,27 @@
+<?xml version="1.0"?>
+<!-- The config of every project of the ecosystem diff, copied into its root. `dirs` of apps.yml replace `.`. -->
+<psalm errorLevel="1" xmlns="https://getpsalm.org/schema/config">
+    <projectFiles>
+        <directory name="." />
+        <!-- An ignored directory wins over `dirs`: with web/ here, a site would have no issues at all. -->
+        <ignoreFiles allowMissingFiles="true">
+            <directory name="vendor" />
+            <!-- Core, or inherited code of core is reported. Not **/core: farmOS has its own code in modules/core. -->
+            <directory name="web/core" />
+            <directory name="core/lib" />
+            <directory name="core/tests" />
+            <directory name="**/contrib" />
+            <directory name="**/node_modules" />
+            <!-- Tests are only analysed in core, which installs PHPUnit. -->
+            <directory name="tests" />
+            <directory name="*/tests" />
+            <directory name="modules/**/tests" />
+            <directory name="app/**/tests" />
+            <directory name="web/**/tests" />
+            <file name="**/*.api.php" />
+        </ignoreFiles>
+    </projectFiles>
+    <plugins>
+        <pluginClass class="Psalm\DrupalPlugin\Plugin" />
+    </plugins>
+</psalm>

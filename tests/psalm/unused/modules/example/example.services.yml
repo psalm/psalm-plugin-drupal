@@ -12,3 +12,13 @@ services:
   example.report_alias: '@example.report'
   acme.report:
     class: Acme\Report\Report
+  example.name_subscriber:
+    class: Drupal\example\EventSubscriber\NameSubscriber
+    tags:
+      - { name: event_subscriber }
+  example.name_logger:
+    class: Drupal\example\EventSubscriber\NameLogger
+  example.config_subscriber:
+    class: Drupal\example\EventSubscriber\ConfigSubscriber
+    tags:
+      - { name: event_subscriber }

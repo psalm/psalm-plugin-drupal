@@ -221,9 +221,7 @@ namespace Drupal\example\Controller {
 
 namespace Drupal\example\Form {
     use Drupal\Core\Form\FormBase;
-    use Drupal\Core\Config\ConfigCrudEvent;
     use Drupal\Core\Form\FormStateInterface;
-    use Drupal\example\EventSubscriber\ConfigSubscriber;
     use Symfony\Component\Routing\Attribute\Route;
 
     #[Route(path: '/callbacks', name: 'example.callbacks')]
@@ -245,7 +243,6 @@ namespace Drupal\example\Form {
             // With this key it is data, not a callback
             $form['#data'] = [$this, 'label' => 'noCallback'];
             $form['#pre_render'] = [['Drupal\example\Element\Callbacks', 'preRender']];
-            (new ConfigSubscriber())->onSave(new ConfigCrudEvent(\Drupal::config('system.site')));
             $form['#element'] = 'Drupal\example\Element\Callbacks';
 
             return $form;

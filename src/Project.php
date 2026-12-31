@@ -89,13 +89,22 @@ final class Project
     }
 
     /**
-     * The files of the extensions and of core with functions and constants, which Drupal loads without an autoloader
+     * The files of the extensions, of core and of Drush with functions and constants, which Drupal and Drush load
+     * without an autoloader
      *
      * @return list<string>
      */
     public function getProceduralFiles(): array
     {
         $files = $this->core === null ? [] : self::glob($this->core . '/includes/*.inc');
+        // Drush 15 has no such files
+        $drush = InstalledVersions::isInstalled('drush/drush')
+            ? InstalledVersions::getInstallPath('drush/drush')
+            : null;
+        if ($drush !== null) {
+            $files = [...$files, ...self::glob(self::normalize($drush) . '/includes/*.inc')];
+        }
+
         foreach ($this->extensions as $name => $directory) {
             foreach (['module', 'install', 'profile', 'theme'] as $extension) {
                 if (\is_file("$directory/$name.$extension")) {

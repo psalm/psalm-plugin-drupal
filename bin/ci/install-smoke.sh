@@ -2,7 +2,7 @@
 # Runs the shell steps of "Installation" in README.md in a fresh Drupal project, with the package as Composer would
 # ship this checkout (uncommitted changes of tracked files included). Runs Psalm on the module in tests/smoke, and checks
 # the psalm.xml that init writes, also for a site without custom code, for Drupal in the project directory and for the
-# repository of a module:
+# repository of a module. On Drupal 11 it runs Psalm again on a Drush command, with Drush installed:
 #   bin/ci/install-smoke.sh 12
 set -euo pipefail
 
@@ -25,6 +25,17 @@ config() {
             foreach ($plugin->children() as $option) echo $option->getName(), " $option\n";
         }
     '
+}
+
+# Runs Psalm and expects only the query of the smoke module in its report
+check_report() {
+    local status=0 report issues
+    report=$(vendor/bin/psalm --no-cache --no-progress --output-format=text) || status=$?
+    echo "$report"
+    # file:line type, as columns and messages change between releases of Psalm. The types are checked in the module.
+    issues=$(sed -E 's|^.*/custom/([^:]+:[0-9]+):[0-9]+:[a-z]+ - ([A-Za-z]+):.*|\1 \2|' <<<"$report")
+    local expected='smoke/src/Report.php:18 TaintedSql'
+    [[ $status = 2 && $issues = "$expected" ]] || fail "expected exit code 2 and only $expected, got exit code $status"
 }
 
 # Maps directories with psr-4 in composer.json
@@ -94,13 +105,40 @@ plugin Psalm\DrupalPlugin\Plugin'
 written=$(config)
 [ "$written" = "$expected" ] || fail "init wrote: $written"
 
-status=0
-report=$(vendor/bin/psalm --no-cache --no-progress --output-format=text) || status=$?
-echo "$report"
-# file:line type, as columns and messages change between releases of Psalm. The types are checked in the module.
-issues=$(sed -E 's|^.*/custom/([^:]+:[0-9]+):[0-9]+:[a-z]+ - ([A-Za-z]+):.*|\1 \2|' <<<"$report")
-expected='smoke/src/Report.php:18 TaintedSql'
-[[ $status = 2 && $issues = "$expected" ]] || fail "expected exit code 2 and only $expected, got exit code $status"
+check_report
+
+# Drush includes the files with its functions itself. Drupal 11 only, as Drush does not install with Drupal 12.0.
+if [ "$major" = 11 ]; then
+    composer require --no-progress drush/drush:^13
+    mkdir -p web/modules/custom/smoke/src/Drush/Commands
+    cat >web/modules/custom/smoke/src/Drush/Commands/DoneCommand.php <<'PHP'
+<?php
+
+declare(strict_types=1);
+
+namespace Drupal\smoke\Drush\Commands;
+
+use Symfony\Component\Console\Attribute\AsCommand;
+use Symfony\Component\Console\Command\Command;
+use Symfony\Component\Console\Input\InputInterface;
+use Symfony\Component\Console\Output\OutputInterface;
+
+#[AsCommand(name: 'smoke:done')]
+final class DoneCommand extends Command
+{
+    #[\Override]
+    protected function execute(InputInterface $input, OutputInterface $output): int
+    {
+        $message = dt('Done.');
+        /** @psalm-check-type-exact $message = string */
+        $output->writeln($message);
+
+        return self::SUCCESS;
+    }
+}
+PHP
+    check_report
+fi
 
 # A site without custom code, which exports its configuration to an unusual place
 rm -r web/modules/custom

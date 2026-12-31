@@ -136,13 +136,13 @@ A nightly workflow also runs `composer check` against the development branches o
 
 ### Ecosystem diff
 
-[psalm/ecosystem-diff](https://github.com/psalm/ecosystem-diff) runs Psalm on real Drupal projects with the plugin before and after a change. A pull request that changes `src/`, `stubs/` or `composer.json` gets a comment with the difference. A member or collaborator of the repository can ask for more projects with a comment like `/ecosystem-diff full`, and `/ecosystem-diff help` lists them.
+[psalm/ecosystem-diff](https://github.com/psalm/ecosystem-diff) runs Psalm on real Drupal projects with the plugin before and after a change. A pull request that changes `src/`, `stubs/` or `composer.json` gets a comment with the difference. The run takes the projects of the group `default`, and the groups that `paths` in `tests/ecosystem/apps.yml` adds for the changed files. A member or collaborator of the repository can ask for more projects with a comment like `/ecosystem-diff full`, and `/ecosystem-diff help` lists them.
 
 Run it locally. It needs git, PHP, Composer and [yq](https://github.com/mikefarah/yq) 4, and it measures committed changes only:
 
 ```shell
 tests/ecosystem/run my-branch                        # against the merge base with master
-tests/ecosystem/run --apps "full" my-branch          # also the large projects
+tests/ecosystem/run --apps "full" my-branch          # all projects
 tests/ecosystem/run --self-check my-branch           # the same commit twice, exit code 0 without a difference
 ```
 

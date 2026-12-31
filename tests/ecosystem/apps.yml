@@ -1,9 +1,9 @@
 # Real Drupal projects that the ecosystem diff analyses with the base and the head of a pull request.
 # Fields: https://github.com/psalm/ecosystem-diff#appsyml
 #
-# `default` runs on every pull request that changes the plugin. A project belongs there only while the whole check
-# takes at most 5 minutes. This rule chooses the projects, it is no `timeout`: a job may take the 12 minutes that the
-# tool gives it.
+# `default` runs on every pull request that changes the plugin, and `paths` adds groups. A project belongs in `default`
+# only while the whole check takes at most 5 minutes. This rule chooses the projects, it is no `timeout`: a job may
+# take the 12 minutes that the tool gives it.
 base_branch: master
 php: "8.5"
 # As many threads as the runners of GitHub have cores. Two runs of one commit must agree: `run --self-check`.
@@ -38,8 +38,9 @@ groups:
 flags:
   "--no-taint-analysis": No taint analysis, so faster and with less memory
 
-# A bare `/ecosystem-diff` and a local run without `--apps` add these for the changed files. `default` always runs, so
-# only a group with a project of `full` adds something.
+# The automatic run, a bare `/ecosystem-diff` and a local run without `--apps` add these for the changed files.
+# `default` always runs, so only a group with a project of `full` adds something. No rule for src/Plugin.php: every new
+# hook changes it, and more jobs mean a longer queue for the runners.
 paths:
   "src/Entity/*": entities
   "src/Hooks/Entity*": entities
@@ -54,8 +55,7 @@ paths:
   "src/Hooks/UsedByDrupal.php": plugins
   "src/Hooks/InitializedByDrupal.php": forms plugins
   "src/Hooks/ClassFileLocator.php": full
-  "src/Project.php": full
-  "src/Plugin.php": full
+  "src/Project.php": services
   "stubs/Entity.phpstub": entities
   "stubs/Field.phpstub": entities
   "stubs/Url.phpstub": services

@@ -12,3 +12,18 @@ services:
   example.report_alias: '@example.report'
   Drupal\example\Controller\NamedController:
     class: Drupal\example\Controller\OtherController
+  example.deprecated:
+    class: Drupal\example\Greeter
+    deprecated: 'The "%service_id%" service is deprecated in example:1.1.0. Use example.greeter instead.'
+  example.deprecated.unknown_class:
+    class: Drupal\example\Missing
+    deprecated: { message: 'The "%service_id%" service is gone.' }
+  example.deprecated.child: { parent: example.deprecated }
+  example.deprecated.empty: { class: Drupal\example\Greeter, deprecated: '' }
+  example.deprecated_alias:
+    alias: example.greeter
+    deprecated: { package: drupal/example, version: '1.1', message: 'The "%alias_id%" alias is deprecated.' }
+  example.alias_of_deprecated: '@example.deprecated'
+  example.alias_of_deprecated_alias: '@example.deprecated_alias'
+  example.deprecated_alias_of_deprecated: { alias: example.deprecated, deprecated: 'The "%alias_id%" alias is deprecated.' }
+  example.redefined: { class: Drupal\example\Greeter, deprecated: 'The "%service_id%" service is deprecated.' }

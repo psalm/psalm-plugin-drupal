@@ -10,16 +10,22 @@ use Psalm\DrupalPlugin\Entity\EntityTypes;
 use Psalm\Internal\Analyzer\FileAnalyzer;
 use Psalm\Internal\Scanner\FileScanner;
 use Psalm\Plugin\FileExtensionsInterface;
+use Psalm\Plugin\InitConfig;
 use Psalm\Plugin\PluginEntryPointInterface;
 use Psalm\Plugin\PluginFileExtensionsInterface;
 use Psalm\Plugin\PluginFileReads;
 use Psalm\Plugin\PluginFileReadsInterface;
+use Psalm\Plugin\PluginInitConfigInterface;
 use Psalm\PluginRegistrationSocket;
 
 /**
  * @api
  */
-final class Plugin implements PluginEntryPointInterface, PluginFileExtensionsInterface, PluginFileReadsInterface
+final class Plugin implements
+    PluginEntryPointInterface,
+    PluginFileExtensionsInterface,
+    PluginFileReadsInterface,
+    PluginInitConfigInterface
 {
     private const HANDLERS = [
         Hooks\ClassFileLocator::class,
@@ -34,6 +40,7 @@ final class Plugin implements PluginEntryPointInterface, PluginFileExtensionsInt
         Hooks\EntityFieldTypes::class,
         Hooks\MagicFieldIssues::class,
         Hooks\MarkupConcatenation::class,
+        Hooks\AssertedResults::class,
         Hooks\InitializedByDrupal::class,
     ];
 
@@ -77,6 +84,7 @@ final class Plugin implements PluginEntryPointInterface, PluginFileExtensionsInt
         Hooks\UsedByDrupal::configure($project);
         Hooks\EntityStorageTypes::configure($entity_types);
         Hooks\EntityFieldTypes::configure($entity_types, $registration->codebase);
+        Hooks\AssertedResults::configure($entity_types);
 
         foreach (self::HANDLERS as $handler) {
             \class_exists($handler); // Psalm only registers a class that is already loaded
@@ -93,6 +101,12 @@ final class Plugin implements PluginEntryPointInterface, PluginFileExtensionsInt
         foreach ([...\array_values($project->getServices()), ...$entity_types->getClasses()] as $class) {
             $codebase->queueClassLikeForScanning($class, false, false);
         }
+    }
+
+    #[\Override]
+    public function configureInit(InitConfig $init): void
+    {
+        InitialConfig::configure($init);
     }
 
     #[\Override]

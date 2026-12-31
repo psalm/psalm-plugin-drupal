@@ -20,7 +20,9 @@ final class InitialConfig
     {
         $dir = \strtr((string) \realpath($init->projectDir), '\\', '/');
         if (Project::glob("$dir/*.info.yml") !== []) {
-            return; // the repository of one extension
+            self::configureExtension($init, $dir);
+
+            return;
         }
 
         $core = \strtr((string) Project::findCore($dir), '\\', '/');
@@ -39,8 +41,7 @@ final class InitialConfig
             if ($path->getName() === 'ignoreFiles') {
                 continue;
             }
-            $name = \rtrim(\strtr((string) $path['name'], '\\', '/'), '/');
-            $name = \str_starts_with($name, './') ? \substr($name, 2) : $name;
+            $name = self::getName($path);
             if ($name === '.') {
                 return;
             }
@@ -71,11 +72,11 @@ final class InitialConfig
                 $ignored[] = "$directory/contrib";
             }
             $init->addProjectFiles([$path]);
-            $named_here = \array_filter($named, static fn(string $name): bool => \str_starts_with($name, "$directory/"));
-            $has_own_code = $has_own_code || $named_here !== [];
+            $is_named = self::hasPathIn($named, $directory);
+            $has_own_code = $has_own_code || $is_named;
             // Psalm refuses to ignore a part of a directory that the user or composer.json names, and then drops all
             // changes of the plugin
-            if ($named_here === []) {
+            if (!$is_named) {
                 $ignored[] = "$path/**/tests";
                 $init->addIgnoreFiles($ignored);
             }
@@ -112,5 +113,60 @@ final class InitialConfig
                 }
             }
         }
+    }
+
+    /**
+     * The repository of one module, theme or profile, where Psalm lists `src` alone
+     */
+    private static function configureExtension(InitConfig $init, string $dir): void
+    {
+        $named = [];
+        foreach ($init->xml->projectFiles->directory ?? [] as $path) {
+            $name = self::getName($path);
+            if ($name === '.') {
+                return;
+            }
+            $named[] = "$name/";
+        }
+
+        // Submodules are in modules/, or directly in the repository as in Metatag and Devel
+        $submodules = [...Project::glob("$dir/modules"), ...\array_map(\dirname(...), Project::glob("$dir/*/*.info.yml"))];
+        $submodules = \array_diff(\array_unique(\array_map(\basename(...), $submodules)), ['src', 'tests']);
+        $files = [];
+        foreach (Plugin::FILE_EXTENSIONS as $extension) {
+            $files = [...$files, ...\array_map(\basename(...), Project::glob("$dir/*.$extension"))];
+        }
+        $init->addProjectFiles(['src', 'includes', ...\array_values($submodules), ...$files]);
+
+        // Psalm refuses to ignore a part of a directory that `--init` or composer.json names, but not of one that it
+        // guessed, which it does without src and without `autoload`
+        $file = "$dir/composer.json";
+        $composer = \is_file($file) ? (array) \json_decode((string) \file_get_contents($file), true) : [];
+        $autoload = (array) ($composer['autoload'] ?? []);
+        $is_guessed = !\is_dir("$dir/src") && !\array_key_exists('psr-4', $autoload)
+            && !\array_key_exists('psr-0', $autoload);
+        foreach ($submodules as $directory) {
+            if ($is_guessed || !self::hasPathIn($named, $directory)) {
+                $init->addIgnoreFiles(["$directory/**/tests"]);
+            }
+        }
+    }
+
+    /**
+     * A path of `<projectFiles>` relative to the project, however composer.json or the user wrote it
+     */
+    private static function getName(\SimpleXMLElement $path): string
+    {
+        $name = \rtrim(\strtr((string) $path['name'], '\\', '/'), '/');
+
+        return \str_starts_with($name, './') ? \substr($name, 2) : $name;
+    }
+
+    /**
+     * @param list<string> $named paths, each with a slash at its end
+     */
+    private static function hasPathIn(array $named, string $directory): bool
+    {
+        return \array_filter($named, static fn(string $name): bool => \str_starts_with($name, "$directory/")) !== [];
     }
 }

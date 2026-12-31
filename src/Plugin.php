@@ -47,7 +47,7 @@ final class Plugin implements
     ];
 
     /** The extensions of PHP files in Drupal, besides .php */
-    private const FILE_EXTENSIONS = ['module', 'inc', 'install', 'theme', 'profile', 'engine'];
+    public const FILE_EXTENSIONS = ['module', 'inc', 'install', 'theme', 'profile', 'engine'];
 
     #[\Override]
     public function __invoke(PluginRegistrationSocket $registration, ?\SimpleXMLElement $config = null): void

@@ -27,7 +27,7 @@ vendor/bin/psalm --init
 
 There is no release yet, so Composer needs `dev-master`.
 
-Init lists the custom modules, themes and profiles that exist, without their tests. Where there is no `custom` directory, it lists all of that kind but `contrib`.
+Init lists the custom modules, themes and profiles that exist, without their tests. Where there is no `custom` directory, it lists all of that kind but `contrib`. In the repository of a module, init lists its code and its submodules, without tests.
 
 A project that already has a `psalm.xml` runs `vendor/bin/psalm-plugin enable psalm/plugin-drupal` instead of `--init`. It names its code like this:
 

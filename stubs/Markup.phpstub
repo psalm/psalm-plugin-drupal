@@ -48,6 +48,7 @@ class Html
      * @psalm-flow ($class) -> return
      * @psalm-taint-escape html
      * @psalm-taint-escape has_quotes
+     * @psalm-taint-specialize
      */
     public static function getClass($class) {}
 
@@ -58,6 +59,7 @@ class Html
      * @psalm-flow ($id) -> return
      * @psalm-taint-escape html
      * @psalm-taint-escape has_quotes
+     * @psalm-taint-specialize
      */
     public static function getId($id) {}
 
@@ -68,6 +70,7 @@ class Html
      * @psalm-flow ($id) -> return
      * @psalm-taint-escape html
      * @psalm-taint-escape has_quotes
+     * @psalm-taint-specialize
      */
     public static function getUniqueId($id) {}
 }
@@ -81,6 +84,7 @@ class Xss
      *
      * @psalm-flow ($string) -> return
      * @psalm-taint-escape html
+     * @psalm-taint-specialize
      */
     public static function filter($string, ?array $allowed_html_tags = NULL) {}
 
@@ -90,6 +94,7 @@ class Xss
      *
      * @psalm-flow ($string) -> return
      * @psalm-taint-escape html
+     * @psalm-taint-specialize
      */
     public static function filterAdmin($string) {}
 }
@@ -103,6 +108,7 @@ class UrlHelper
      * @psalm-flow ($string) -> return
      * @psalm-taint-escape html
      * @psalm-taint-escape has_quotes
+     * @psalm-taint-specialize
      */
     public static function filterBadProtocol($string) {}
 }

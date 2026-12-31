@@ -47,9 +47,27 @@ example.shared_form:
 example.shared_editor_form:
   path: '/admin/shared/{example_type}'
   defaults:
-    _form: '\Drupal\example\Form\SharedEditorForm'
+    _form: 'example.shared_editor_form'
   requirements:
     _entity_access: 'example_type.update'
+example.guest_form:
+  path: '/guest'
+  defaults:
+    _form: '\Drupal\example\Form\GuestForm'
+  requirements:
+    _permission: 'use example'
+example.guest_admin_form:
+  path: '/admin/guest'
+  defaults:
+    _form: '\Drupal\example\Form\GuestAdminForm'
+  requirements:
+    _permission: 'administer example'
+example.attribute_admin_form:
+  path: '/admin/attribute'
+  defaults:
+    _form: '\Drupal\example\Form\AttributeAdminForm'
+  requirements:
+    _permission: 'administer example'
 example.report:
   path: '/report/{name}/{item}'
   defaults:

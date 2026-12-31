@@ -130,7 +130,7 @@ final class UsedByDrupal implements AfterCodebasePopulatedInterface
             if (
                 ($kind === 'Command' && $attribute_name === self::COMMAND)
                 || (($kind === 'Controller' || $kind === 'Form')
-                    && self::isInstanceOf($codebase, $attribute_name, self::ROUTE))
+                    && self::isRoute($codebase, $attribute))
             ) {
                 self::referenceCreation($codebase, $storage->name, $info);
             } elseif (self::isInstanceOf($codebase, $attribute_name, self::HOOK)) {
@@ -162,7 +162,7 @@ final class UsedByDrupal implements AfterCodebasePopulatedInterface
             foreach ($method->attributes as $attribute) {
                 $attribute_name = \strtolower($attribute->fq_class_name);
                 // Core does not read the methods of a form
-                $is_route = $kind === 'Controller' && self::isInstanceOf($codebase, $attribute_name, self::ROUTE);
+                $is_route = $kind === 'Controller' && self::isRoute($codebase, $attribute);
                 if ($is_route) {
                     self::referenceCreation($codebase, $storage->name, $info);
                 }
@@ -274,6 +274,11 @@ final class UsedByDrupal implements AfterCodebasePopulatedInterface
 
         // Without the comments between the docblock and the method
         return \preg_match(self::IN_DRUSH_ANNOTATION, \explode('*/', $text)[0]) === 1;
+    }
+
+    public static function isRoute(Codebase $codebase, AttributeStorage $attribute): bool
+    {
+        return self::isInstanceOf($codebase, \strtolower($attribute->fq_class_name), self::ROUTE);
     }
 
     /** Core reads #[Route] and #[Hook] with ReflectionAttribute::IS_INSTANCEOF, so a subclass counts too */

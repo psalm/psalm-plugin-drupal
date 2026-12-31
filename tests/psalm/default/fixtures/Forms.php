@@ -8,6 +8,7 @@ use Drupal\Core\Form\ConfigFormBase;
 use Drupal\Core\Form\FormBase;
 use Drupal\Core\Form\FormStateInterface;
 use Drupal\Core\Render\Markup;
+use Symfony\Component\Routing\Attribute\Route;
 
 abstract class VisitorForm extends FormBase
 {
@@ -56,3 +57,28 @@ abstract class SharedForm extends FormBase
 }
 
 abstract class SharedEditorForm extends SharedForm {}
+
+/** The other form that extends it is GuestForm, which Psalm does not analyze */
+abstract class GuestBaseForm extends FormBase
+{
+    public function submitForm(array &$form, FormStateInterface $form_state): void
+    {
+        Markup::create((string) $form_state->getValue('name')); // error: TaintedHtml "Detected tainted HTML"
+    }
+}
+
+abstract class GuestAdminForm extends GuestBaseForm {}
+
+/** The plugin does not read who can open a route in an attribute */
+abstract class AttributeBaseForm extends FormBase
+{
+    public function submitForm(array &$form, FormStateInterface $form_state): void
+    {
+        Markup::create((string) $form_state->getValue('name')); // error: TaintedHtml "Detected tainted HTML"
+    }
+}
+
+abstract class AttributeAdminForm extends AttributeBaseForm {}
+
+#[Route(path: '/attribute', name: 'example.attribute_form', requirements: ['_permission' => 'use example'])]
+abstract class AttributeForm extends AttributeBaseForm {}

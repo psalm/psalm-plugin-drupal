@@ -29,15 +29,15 @@ final class FormValueTaints implements AfterCodebasePopulatedInterface, AfterMet
     private const ENTITY_FORM = 'Drupal\Core\Entity\EntityForm';
     private const CONTENT_ENTITY_FORM = 'Drupal\Core\Entity\ContentEntityForm';
 
-    /** @var array<string, bool> class in lower case => whether only administrators can open it */
+    /** @var array<string, bool> class in lower case => whether only administrators can open it, from the routes */
     private static array $forms = [];
 
-    /** @var array<string, bool> the same, with the classes that the forms extend */
+    /** @var array<string, bool> the same for the classes that the forms extend too */
     private static array $restricted = [];
 
     public static function configure(Project $project): void
     {
-        self::$forms = $project->getForms();
+        self::$forms = \array_change_key_case($project->getForms());
     }
 
     /**
@@ -46,11 +46,21 @@ final class FormValueTaints implements AfterCodebasePopulatedInterface, AfterMet
     #[\Override]
     public static function afterCodebasePopulated(AfterCodebasePopulatedEvent $event): void
     {
-        $classes = $event->getCodebase()->classlike_storage_provider;
-        self::$restricted = self::$forms;
-        foreach (self::$forms as $form => $restricted) {
-            foreach ($classes->has($form) ? $classes->get($form)->parent_classes : [] as $parent => $_) {
-                self::$restricted[$parent] = (self::$restricted[$parent] ?? true) && $restricted;
+        $codebase = $event->getCodebase();
+        self::$restricted = [];
+        foreach ($codebase->classlike_storage_provider->getAll() as $class => $storage) {
+            $restricted = self::$forms[$class] ?? null;
+            foreach ($restricted === null ? $storage->attributes : [] as $attribute) {
+                // Who can open a route in an attribute is not known
+                if (UsedByDrupal::isRoute($codebase, $attribute)) {
+                    $restricted = false;
+                }
+            }
+
+            if ($restricted !== null) {
+                foreach ([$class, ...\array_keys($storage->parent_classes)] as $name) {
+                    self::$restricted[$name] = (self::$restricted[$name] ?? true) && $restricted;
+                }
             }
         }
     }

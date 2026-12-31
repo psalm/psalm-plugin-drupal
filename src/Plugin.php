@@ -106,8 +106,10 @@ final class Plugin implements
             'Drupal\Core\Database\Query\PagerSelectExtender',
             'Drupal\Core\Database\Query\TableSortExtender',
         ];
-
-        foreach ([...\array_values($project->getServices()), ...$entity_types->getClasses(), ...$extenders] as $class) {
+        // An open form tells that the form it extends is open, also if Psalm does not analyze it
+        $open_forms = \array_keys($project->getForms(), false, true);
+        $classes = [...\array_values($project->getServices()), ...$entity_types->getClasses(), ...$extenders, ...$open_forms];
+        foreach ($classes as $class) {
             $codebase->queueClassLikeForScanning($class, false, false);
         }
     }

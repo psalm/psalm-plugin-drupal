@@ -242,10 +242,10 @@ final class Project
     }
 
     /**
-     * The forms that routes name
+     * The forms that routes name, by their class or as a service
      *
-     * @return array<string, bool> class in lower case => whether only administrators can open it: each of its routes
-     *     asks for a permission with `restrict access`
+     * @return array<string, bool> class => whether only administrators can open it: each of its routes asks for a
+     *     permission with `restrict access`
      */
     public function getForms(): array
     {
@@ -253,7 +253,7 @@ final class Project
         foreach ($this->getRoutes() as $route) {
             $form = self::getString(self::getArray($route, 'defaults') ?? [], '_form');
             if ($form !== null) {
-                $class = \strtolower(\ltrim($form, '\\'));
+                $class = $this->getServiceClass($form) ?? \ltrim($form, '\\');
                 $forms[$class] = ($forms[$class] ?? true) && $this->isRestricted($route);
             }
         }

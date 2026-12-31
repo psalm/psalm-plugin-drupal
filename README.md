@@ -89,7 +89,7 @@ Psalm knows a field if the entity class defines it in `baseFieldDefinitions()`, 
 | `Connection::query()`, `where()`, `having()`, `addExpression()`, joins | placeholders and `condition()` |
 | `#template` of an `inline_template` | its `#context` |
 | `#pre_render`, `#lazy_builder` and other callbacks in a render array | |
-| `TrustedRedirectResponse` | `RedirectResponse`: Drupal keeps it on the site |
+| `TrustedRedirectResponse`, also through `Url::fromUri()` and `assemble()` (not for `base:` URIs) | `RedirectResponse`: Drupal keeps it on the site |
 | `FileSystemInterface::delete()`, `deleteRecursive()`, `unlink()` | |
 
 A form configures the site if it extends `ConfigFormBase`, belongs to a plugin or to a configuration entity, or if all of its routes ask for a permission with `restrict access: true`. The Drupal security team does not treat what such a permission allows as a vulnerability.

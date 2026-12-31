@@ -26,6 +26,7 @@ final class Plugin implements PluginEntryPointInterface, PluginFileExtensionsInt
         Hooks\ServiceReturnTypeProvider::class,
         Hooks\RouteParameterTaints::class,
         Hooks\FormValueTaints::class,
+        Hooks\UrlTaints::class,
         Hooks\RenderArraySinks::class,
         Hooks\CallbackReferences::class,
         Hooks\UsedByDrupal::class,

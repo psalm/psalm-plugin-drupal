@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Properties;
 
 use Drupal\Core\Config\ConfigFactoryInterface;
+use Drupal\Core\Config\Entity\ConfigEntityBase;
 use Drupal\Core\Controller\ControllerBase;
 use Drupal\Core\Form\ConfigFormBase;
 use Drupal\Core\Form\FormBase;
@@ -80,4 +81,29 @@ final class WithoutParent extends PluginBase // error: PropertyNotSetInConstruct
 
 abstract class SettingsForm extends ConfigFormBase
 {
+}
+
+final class PlainConfigEntity extends ConfigEntityBase
+{
+    protected string $id = '';
+}
+
+/** The constructor of ConfigEntityBase sets $entityTypeId too, so a class that does not call it is still reported */
+final class ConfigEntityWithoutParent extends ConfigEntityBase // error: PropertyNotSetInConstructor "Property Properties\ConfigEntityWithoutParent::$entityTypeId is not defined in constructor of Properties\ConfigEntityWithoutParent or in any methods called in the constructor"
+{
+    public function __construct()
+    {
+    }
+}
+
+final class ConfigEntityWithParent extends ConfigEntityBase
+{
+    protected string $step;
+    protected string $forgotten; // error: PropertyNotSetInConstructor "Property Properties\ConfigEntityWithParent::$forgotten is not defined in constructor of Properties\ConfigEntityWithParent or in any methods called in the constructor"
+
+    public function __construct(array $values, string $entity_type)
+    {
+        parent::__construct($values, $entity_type);
+        $this->step = 'first';
+    }
 }

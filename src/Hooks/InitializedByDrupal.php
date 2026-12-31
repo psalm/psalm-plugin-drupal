@@ -26,7 +26,8 @@ use Psalm\Storage\ClassLikeStorage;
  * - those that buildForm() of a form and init() of a Views plugin set, which Drupal calls before the other methods
  *
  * A property that the constructor of the base class sets is still reported: a class that does not call that
- * constructor leaves it without a value.
+ * constructor leaves it without a value. The exception is a property that the constructor sets only sometimes and
+ * that is NULL otherwise, `ConfigEntityBase::$originalId`.
  */
 final class InitializedByDrupal implements AfterCodebasePopulatedInterface
 {
@@ -36,6 +37,15 @@ final class InitializedByDrupal implements AfterCodebasePopulatedInterface
         'createinstance' => null,
         'buildform' => 'drupal\core\form\forminterface',
         'init' => 'drupal\views\plugin\views\viewsplugininterface',
+    ];
+
+    // @todo-by 2027-06-01 remove NULL_IF_NOT_SET if core has `@var string|null`: https://github.com/psalm/psalm-plugin-drupal/issues/63
+    /**
+     * Class => the property that its constructor sets only under a condition. It has no native type, so it is NULL
+     * until then, but core documents it as a string.
+     */
+    private const NULL_IF_NOT_SET = [
+        'Drupal\Core\Config\Entity\ConfigEntityBase' => 'originalId',
     ];
 
     #[\Override]
@@ -91,6 +101,7 @@ final class InitializedByDrupal implements AfterCodebasePopulatedInterface
 
         $constructor = $class->getMethod('__construct');
         $set_by_constructor = $constructor === null ? [] : self::getOwnAssignments($class, $constructor);
+        unset($set_by_constructor[self::NULL_IF_NOT_SET[$storage->name] ?? '']);
         $set_by_trait = [];
         if ($storage->is_trait) {
             foreach ($class->getMethods() as $method) {

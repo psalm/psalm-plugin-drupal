@@ -36,25 +36,29 @@ namespace Drupal\example\Shared {
         protected function promoted(): void {}
 
         /** @command shop:demoted */
-        public function demoted(): void {} // error: PossiblyUnusedMethod "ShopCommands::demoted"
+        public function demoted(): void {} // error: PossiblyUnusedMethod "ReportBase::demoted"
+    }
+
+    // Outside of where Drush looks, so that only the class of the commands counts them
+    abstract class ReportBase
+    {
+        use ReportCommands {
+            promoted as public;
+            demoted as protected;
+        }
     }
 }
 
 namespace Drupal\example\Drush\Commands {
-    use Drupal\example\Shared\ReportCommands;
+    use Drupal\example\Shared\ReportBase;
     use Drush\Attributes as CLI;
 
     /** @api */
     #[\Attribute(\Attribute::TARGET_METHOD)]
     final class ShopCommand extends CLI\Command {}
 
-    final class ShopCommands
+    final class ShopCommands extends ReportBase
     {
-        use ReportCommands {
-            promoted as public;
-            demoted as protected;
-        }
-
         // Drush reads the return value
         #[CLI\Command(name: 'shop:cleanup')]
         public function cleanup(): int

@@ -6,6 +6,7 @@ namespace Psalm\DrupalPlugin\Hooks;
 
 use Psalm\Codebase;
 use Psalm\DrupalPlugin\Project;
+use Psalm\Internal\MethodIdentifier;
 use Psalm\Plugin\EventHandler\AfterCodebasePopulatedInterface;
 use Psalm\Plugin\EventHandler\Event\AfterCodebasePopulatedEvent;
 use Psalm\Storage\AttributeStorage;
@@ -153,10 +154,8 @@ final class UsedByDrupal implements AfterCodebasePopulatedInterface
                 continue;
             }
 
-            // `use T { report as public; }` leaves the visibility of the trait in the storage of the method
-            $visibility = $storage->trait_visibility_map[$name] ?? $method->visibility;
             // Not addReferenceToFunctionLike(): Drush also reads what a command returns
-            if ($has_commands && $visibility === 1 && self::isDrushMethod($codebase, $method)) {
+            if ($has_commands && self::isDrushMethod($codebase, $storage->appearing_method_ids[$name], $method)) {
                 $codebase->methodExists($storage->name . '::' . $name, source_file_path: $info);
             }
 
@@ -246,9 +245,12 @@ final class UsedByDrupal implements AfterCodebasePopulatedInterface
     }
 
     /** Whether Drush runs the method as a command or around one */
-    private static function isDrushMethod(Codebase $codebase, MethodStorage $method): bool
+    private static function isDrushMethod(Codebase $codebase, MethodIdentifier $appearing, MethodStorage $method): bool
     {
-        if ($method->is_static) {
+        // `use T { report as public; }`, also in a parent, leaves the method with the visibility of the trait
+        $visibility = $codebase->classlike_storage_provider->get($appearing->fq_class_name)
+            ->trait_visibility_map[$appearing->method_name] ?? $method->visibility;
+        if ($visibility !== 1 || $method->is_static) {
             return false;
         }
 

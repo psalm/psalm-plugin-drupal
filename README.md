@@ -6,9 +6,13 @@
 
 <h1 align="center">Drupal plugin for Psalm</h1>
 
-A [Psalm](https://psalm.dev) plugin for Drupal 11. Psalm learns where modules are, which class a service has, what input of a visitor is, and which code Drupal calls.
+This plugin teaches [Psalm](https://psalm.dev) how Drupal 11 works, so that Psalm finds more real problems in your modules and themes and reports fewer false positives:
 
-It reads the files of the project. It needs no installed site and no database.
+- **Type errors** in code that uses services, entities, fields and other Drupal APIs
+- **Security vulnerabilities**, such as SQL injection and cross-site scripting, by following user input through the code (taint analysis)
+- **Dead code**: classes and methods that neither your code nor Drupal uses
+
+The plugin only reads the files of the project. It needs no installed site and no database.
 
 ## Installation
 
@@ -64,10 +68,6 @@ $node->created->value;       // int|string|null
 A number is `int|string` because Drupal lets the database return numbers as strings.
 
 Psalm knows a field if the entity class defines it in `baseFieldDefinitions()`, or if a `field.storage.*.yml` file does.
-
-### Properties without a constructor
-
-Drupal gives many properties their value after the constructor. The plugin knows those that a base class or trait of Drupal sets later, and those that `create()`, `createInstance()`, `buildForm()` of a form and `init()` of a Views plugin set. Psalm still reports a class that forgets to call `parent::__construct()`.
 
 ### Taint analysis
 

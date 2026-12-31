@@ -1,4 +1,10 @@
-# psalm/plugin-drupal
+<p align="center">
+  <a href="https://psalm.dev"><img src="https://raw.githubusercontent.com/psalm/psalm.dev/master/assets/images/logo.svg" alt="Psalm" height="64" align="middle"></a>
+  &nbsp;&nbsp;&nbsp;
+  <a href="https://www.drupal.org"><img src="https://upload.wikimedia.org/wikipedia/commons/7/75/Druplicon.vector.svg" alt="Drupal" height="64" align="middle"></a>
+</p>
+
+<h1 align="center">Drupal plugin for Psalm</h1>
 
 A [Psalm](https://psalm.dev) plugin for Drupal 11. Psalm learns where modules are, which class a service has, what input of a visitor is, and which code Drupal calls.
 

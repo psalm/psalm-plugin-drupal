@@ -64,9 +64,18 @@ final class Plugin implements
             $registration->addStubFile($stub);
         }
 
+        $parser = new VersionParser();
+
+        // Not for Drupal 12: it declares the parameter of the tag checks, which the stub would take away
+        if (
+            InstalledVersions::isInstalled('drupal/core')
+            && InstalledVersions::satisfies($parser, 'drupal/core', '<12')
+        ) {
+            $registration->addStubFile(__DIR__ . '/../stubs/drupal-11/Database.phpstub');
+        }
+
         // Registered last, so that it wins. Older releases throw a TypeError for the type that it allows.
         // symfony/symfony replaces the package. A range that also allows an older release does not count.
-        $parser = new VersionParser();
         $package = 'symfony/http-foundation';
         if (
             InstalledVersions::isInstalled($package)

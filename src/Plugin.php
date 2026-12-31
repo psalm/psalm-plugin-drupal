@@ -36,6 +36,7 @@ final class Plugin implements PluginEntryPointInterface, PluginFileExtensionsInt
         Hooks\EntityStorageTypes::class,
         Hooks\EntityFieldTypes::class,
         Hooks\MagicFieldIssues::class,
+        Hooks\InitializedByDrupal::class,
     ];
 
     /** The extensions of PHP files in Drupal, besides .php */

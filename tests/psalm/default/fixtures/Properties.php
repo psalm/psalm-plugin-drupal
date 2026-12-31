@@ -1,0 +1,83 @@
+<?php // Properties that Drupal sets after the constructor have a value, others are still reported
+
+declare(strict_types=1);
+
+namespace Properties;
+
+use Drupal\Core\Config\ConfigFactoryInterface;
+use Drupal\Core\Controller\ControllerBase;
+use Drupal\Core\Form\ConfigFormBase;
+use Drupal\Core\Form\FormBase;
+use Drupal\Core\Form\FormStateInterface;
+use Drupal\Core\Plugin\PluginBase;
+use Drupal\Core\Render\RendererInterface;
+use Drupal\Core\StringTranslation\StringTranslationTrait;
+use Symfony\Component\DependencyInjection\ContainerInterface;
+
+/** ControllerBase sets its services when a method asks for them */
+final class PlainController extends ControllerBase
+{
+}
+
+final class TranslatedService
+{
+    use StringTranslationTrait;
+
+    public function __construct(protected RendererInterface $renderer)
+    {
+    }
+}
+
+/** create() sets one property, and nothing sets the other */
+final class FactoryController extends ControllerBase
+{
+    protected RendererInterface $renderer;
+    protected RendererInterface $forgotten; // error: MissingConstructor "Properties\FactoryController has an uninitialized property Properties\FactoryController::$forgotten, but no constructor"
+
+    public static function create(ContainerInterface $container): static
+    {
+        $instance = parent::create($container);
+        $instance->renderer = $container->get('renderer');
+
+        return $instance;
+    }
+}
+
+final class BuiltForm extends FormBase
+{
+    protected string $step;
+    protected string $forgotten; // error: MissingConstructor "Properties\BuiltForm has an uninitialized property Properties\BuiltForm::$forgotten, but no constructor"
+
+    public function getFormId(): string
+    {
+        return 'built';
+    }
+
+    public function buildForm(array $form, FormStateInterface $form_state): array
+    {
+        $this->start();
+
+        return $form;
+    }
+
+    public function submitForm(array &$form, FormStateInterface $form_state): void
+    {
+    }
+
+    private function start(): void
+    {
+        $this->step = 'first';
+    }
+}
+
+/** The constructor of the base class sets the properties, but nothing calls it */
+final class WithoutParent extends PluginBase // error: PropertyNotSetInConstructor "Property Properties\WithoutParent::$configuration is not defined in constructor of Properties\WithoutParent or in any methods called in the constructor", PropertyNotSetInConstructor "Property Properties\WithoutParent::$pluginDefinition is not defined in constructor of Properties\WithoutParent or in any methods called in the constructor", PropertyNotSetInConstructor "Property Properties\WithoutParent::$pluginId is not defined in constructor of Properties\WithoutParent or in any methods called in the constructor"
+{
+    public function __construct(protected ConfigFactoryInterface $factory)
+    {
+    }
+}
+
+abstract class SettingsForm extends ConfigFormBase
+{
+}

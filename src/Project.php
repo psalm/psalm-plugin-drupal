@@ -218,15 +218,13 @@ final class Project
     public static function getServiceReferences(string $text): array
     {
         // The parser gives no positions, so each reference carries its offset: `@foo` at offset 12 is parsed as
-        // `@12~foo`. `factory: foo:create` has no `@`. The text does not have the separator, so none of its strings
-        // looks marked.
-        $mark = '~';
-        while (\str_contains($text, $mark)) {
-            $mark .= '~';
-        }
+        // `@12~hash~foo`. `factory: foo:create` has no `@`. No string of the text can look marked, as it cannot hold
+        // the hash of the text, not even with escapes.
+        $mark = '~' . \hash('sha256', $text) . '~';
 
+        // A value in double quotes with a `\` is not marked: the offsets in it would be those of its escapes
         $marked = \preg_replace_callback(
-            '/@|\bfactory[\'"]?\s*:\s*[\'"]?\K(?=[\w.\\\\-]+:\w)/',
+            '/@(?!(?<="@)[^"\\\\]*+\\\\)|\bfactory[\'"]?\s*:\s*[\'"]?\K(?!(?<=")[^"\\\\]*+\\\\)(?=[\w.\\\\-]+:\w)/',
             static fn(array $match): string => $match[0][0] . $match[0][1] . $mark,
             $text,
             flags: \PREG_OFFSET_CAPTURE,

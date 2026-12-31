@@ -78,6 +78,7 @@ Psalm does not report:
 - `get()` of `Drupal\Core\DependencyInjection\ContainerBuilder`
 - an optional reference (`'@?shop.sender'`), and a reference inside a service that is deprecated itself
 - `parent`, `decorates` and `alias` with a deprecated service
+- a reference in double quotes with a `\`, such as `"@Drupal\\shop\\Cart"`. Use single quotes: `'@Drupal\shop\Cart'`
 - YAML files when you run Psalm on some paths only, such as `vendor/bin/psalm src/Cart.php`
 - YAML files of test modules in `tests`, and `services.yml` in `sites`
 - a service that autowiring passes ([#73](https://github.com/psalm/psalm-plugin-drupal/issues/73))

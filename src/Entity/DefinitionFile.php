@@ -29,8 +29,8 @@ use PhpParser\ParserFactory;
  */
 final class DefinitionFile
 {
-    /** An array of an annotation with the arrays in it. A brace in a string does not count. */
-    private const ARRAY = '(\{(?:"[^"]*"|[^{}"]++|(?5))*+\})';
+    /** A part of an annotation in braces or parentheses, with the parts in it. Those in a string do not count. */
+    private const BLOCK = '([{(](?:"[^"]*"|[^{}()"]++|(?-1))*+[})])';
 
     private function __construct(
         private readonly Class_ $class,
@@ -84,15 +84,26 @@ final class DefinitionFile
     {
         $key = \array_pop($path);
 
-        return $key === null ? null : $this->getItems($definition, ...$path)[$key] ?? null;
+        return $key === null ? null : $this->readArray($definition, $path)[0][$key] ?? null;
     }
 
     /**
      * The items of an array in the definition, null for a value that is neither a string nor the name of a class
      *
-     * @return array<string, string|null>
+     * @return array<string, string|null>|null null if the array is written but cannot be read in full
      */
-    public function getItems(string $definition, string ...$path): array
+    public function getItems(string $definition, string ...$path): ?array
+    {
+        [$items, $is_complete] = $this->readArray($definition, $path);
+
+        return $is_complete ? $items : null;
+    }
+
+    /**
+     * @param array<string> $path
+     * @return array{array<string, string|null>, bool} the items with a readable key, and whether these are all
+     */
+    private function readArray(string $definition, array $path): array
     {
         $value = $this->getArguments($definition);
         if ($value !== null) {
@@ -100,23 +111,36 @@ final class DefinitionFile
                 $value = $value instanceof Array_ ? self::getItem($value, $key) : null;
             }
 
+            if (!$value instanceof Array_) {
+                return [[], $value === null];
+            }
+
             $items = [];
-            foreach ($value instanceof Array_ ? $value->items : [] as $item) {
+            $is_complete = true;
+            foreach ($value->items as $item) {
                 $key = self::getString($item->key);
                 if ($key !== null) {
                     $items[$key] = self::getString($item->value);
+                } elseif ($item->key !== null || $item->unpack) {
+                    $is_complete = false;
                 }
             }
 
-            return $items;
+            return [$items, $is_complete];
         }
 
-        $items = self::parse($this->getAnnotation($definition) ?? '');
+        $value = $this->getAnnotation($definition);
         foreach ($path as $key) {
-            $items = self::parse($items[$key][1] ?? '');
+            $value = self::parse($value)[0][$key] ?? null;
         }
 
-        return \array_map(static fn(array $item): ?string => $item[0], $items);
+        [$items, $is_complete] = self::parse($value);
+        $strings = \array_map(
+            static fn(string $item): ?string => \str_starts_with($item, '"') ? \ltrim(\substr($item, 1, -1), '\\') : null,
+            $items,
+        );
+
+        return [$strings, $is_complete];
     }
 
     /**
@@ -206,40 +230,53 @@ final class DefinitionFile
 
     private function getAnnotation(string $definition): ?string
     {
-        $comment = $this->class->getDocComment()?->getText() ?? '';
+        // Without the stars of the lines, which may stand between any two tokens
+        $comment = \preg_replace('/^\s*\*/m', '', $this->class->getDocComment()?->getText() ?? '') ?? '';
 
-        return \preg_match('/^\s*\*\s*@' . \preg_quote($definition, '/') . '\((.*)\)/ms', $comment, $matches) === 1
-            ? $matches[1]
-            : null;
+        $pattern = '/^\s*@' . \preg_quote($definition, '/') . '(?=\()' . self::BLOCK . '/m';
+
+        return \preg_match($pattern, $comment, $matches) === 1 ? $matches[1] : null;
     }
 
     /**
-     * The items of an array in an annotation. A nested array is read as one value, so its keys stay in it.
+     * The items of an annotation or of an array in it, as they are written. A nested array or annotation is read as
+     * a whole, so its keys stay in it.
      *
-     * @return array<string, array{string|null, string}> key => the string, and the content of the nested array
+     * @param string|null $value the value as written, with its braces or parentheses, or null if it is absent
+     * @return array{array<string, string>, bool} key => a string or a block, or '' for any other value, and whether
+     *                                            these are all items
      */
-    private static function parse(string $array): array
+    private static function parse(?string $value): array
     {
+        if ($value === null || $value === '' || $value[0] === '"') {
+            return [[], $value === null];
+        }
+
         // Every string is matched as a whole, so nothing in it is taken for a key
         \preg_match_all(
-            '/(?:"([^"]*)"|([\w-]+))(\s*=\s*(?:"([^"]*)"|' . self::ARRAY . ')?)?|(?5)/',
-            $array,
+            '/(?:"([^"]*)"|((?:[\w\\\\-]|::)++))(\s*(?:=|:(?!:))\s*("[^"]*"|' . self::BLOCK . ')?)?|(?5)/',
+            \substr($value, 1, -1),
             $matches,
             \PREG_SET_ORDER | \PREG_UNMATCHED_AS_NULL,
         );
 
         $items = [];
+        $is_complete = true;
         foreach ($matches as $match) {
             $key = $match[1] ?? $match[2] ?? null;
-            if ($key !== null && isset($match[3])) {
-                $items[$key] = [
-                    isset($match[4]) ? \ltrim($match[4], '\\') : null,
-                    \substr($match[5] ?? '', 1, -1),
-                ];
+            if ($key === null || !isset($match[3])) {
+                continue;
+            }
+
+            // A constant
+            if (\str_contains($match[2] ?? '', '::')) {
+                $is_complete = false;
+            } else {
+                $items[$key] = $match[4] ?? '';
             }
         }
 
-        return $items;
+        return [$items, $is_complete];
     }
 
     private static function getItem(Array_ $array, string $key): ?Expr

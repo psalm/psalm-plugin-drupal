@@ -147,19 +147,24 @@ final class EntityHandlerTypes implements MethodReturnTypeProviderInterface
     }
 
     /**
-     * The string literal that a call passes for a parameter. A spread argument is an array, so it gives null.
+     * The string literal that a call passes for a parameter. Null if the call unpacks any argument.
      */
     private static function getLiteral(MethodReturnTypeProviderEvent $event, string $name, int $position): ?string
     {
+        $value = null;
         foreach ($event->getCallArgs() as $index => $argument) {
-            if ($argument->name === null ? $index === $position : $argument->name->name === $name) {
-                $type = $event->getSource()->getNodeTypeProvider()->getType($argument->value);
+            if ($argument->unpack) {
+                return null;
+            }
 
-                return $type !== null && $type->isSingleStringLiteral() ? $type->getSingleStringLiteral()->value : null;
+            if ($argument->name === null ? $index === $position : $argument->name->name === $name) {
+                $value = $argument->value;
             }
         }
 
-        return null;
+        $type = $value === null ? null : $event->getSource()->getNodeTypeProvider()->getType($value);
+
+        return $type !== null && $type->isSingleStringLiteral() ? $type->getSingleStringLiteral()->value : null;
     }
 
     private static function getEntity(MethodReturnTypeProviderEvent $event): ?TNamedObject

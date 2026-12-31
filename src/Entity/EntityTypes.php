@@ -165,16 +165,18 @@ final class EntityTypes
             return null;
         }
 
-        // A written handler that cannot be read is null, which keeps the default away
-        $handlers = $file->getItems($definition, 'handlers')
-            + ($is_content ? self::CONTENT_HANDLERS : self::CONFIG_HANDLERS);
+        // A written handler that cannot be read is null, which keeps the default away. If the array cannot be read
+        // in full, any handler may be written in it, so the type gets none.
+        $written = $file->getItems($definition, 'handlers');
+        $handlers = $written === null ? [] : $written + ($is_content ? self::CONTENT_HANDLERS : self::CONFIG_HANDLERS);
+        $forms = $written === null ? [] : $file->getItems($definition, 'handlers', 'form') ?? [];
 
         return new EntityType(
             $id,
             $file->name,
             $file->getInterfaces(),
             \array_filter($handlers, \is_string(...)),
-            \array_filter($file->getItems($definition, 'handlers', 'form'), \is_string(...)),
+            \array_filter($forms, \is_string(...)),
             $is_content
                 ? \array_replace(
                     $configured[$id] ?? [],

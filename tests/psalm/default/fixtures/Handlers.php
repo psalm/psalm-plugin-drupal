@@ -49,6 +49,14 @@ function annotated(EntityTypeManagerInterface $manager): void
     assertType('\Drupal\Core\Entity\EntityFormInterface', $manager->getFormObject('example', 'bare'));
 }
 
+/** A constant as a key, or instead of the array, may name any handler, so there are no defaults either */
+function unreadable(EntityTypeManagerInterface $manager): void
+{
+    assertType('object', $manager->getHandler('example_keyed', 'storage'));
+    assertType('\Drupal\Core\Entity\EntityViewBuilderInterface', $manager->getViewBuilder('example_keyed'));
+    assertType('\Drupal\Core\Entity\EntityAccessControlHandlerInterface', $manager->getAccessControlHandler('example_delegated'));
+}
+
 /** @param list<string> $arguments */
 function declared(EntityTypeManagerInterface $manager, string $id, bool $flag, array $arguments): void
 {
@@ -56,6 +64,7 @@ function declared(EntityTypeManagerInterface $manager, string $id, bool $flag, a
     assertType('\Drupal\Core\Entity\EntityViewBuilderInterface', $manager->getViewBuilder($id));
     assertType('\Drupal\Core\Entity\EntityViewBuilderInterface', $manager->getViewBuilder($flag ? 'node' : 'user'));
     assertType('\Drupal\Core\Entity\EntityFormInterface', $manager->getFormObject('node', ...$arguments));
+    assertType('\Drupal\Core\Entity\EntityViewBuilderInterface', $manager->getViewBuilder('node', ...[]));
     assertType('\Drupal\Core\Entity\EntityFormInterface', $manager->getFormObject('node', 'layout_builder'));
     assertType('object', $manager->getHandler('node', 'nope'));
     assertType('object', $manager->getHandler('node', 'form'));

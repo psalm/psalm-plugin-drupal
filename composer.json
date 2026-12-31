@@ -9,9 +9,9 @@
     "composer-runtime-api": "^2.2",
     "composer/semver": "^3.0",
     "nikic/php-parser": "^5.0",
-    "psalm/psalm-plugin-api": "^0.5.9",
+    "psalm/psalm-plugin-api": "^0.5.11",
     "symfony/yaml": "^6.4 || ^7.0 || ^8.0",
-    "vimeo/psalm": "^7.54"
+    "vimeo/psalm": "^7.61"
   },
   "require-dev": {
     "drupal/core": "^11.3 || ^12.0",

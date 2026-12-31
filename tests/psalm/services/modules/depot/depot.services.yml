@@ -1,0 +1,4 @@
+services:
+  depot.cart:
+    class: Drupal\stock\Cart
+    arguments: ['@shop.old']

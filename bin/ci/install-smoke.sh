@@ -64,8 +64,10 @@ git -C "$root" update-index -q --refresh || true # stash create fails when only 
 ref=$(git -C "$root" stash create)
 git -C "$root" archive "${ref:-HEAD}" | tar -x -C "$tmp/package"
 
+# A stable version, as the README names none and the projects accept only stable packages. Composer does not look for the
+# package on Packagist if this repository has it, and no release has a version this high.
 repository="{\"type\": \"path\", \"url\": \"$tmp/package\",
-    \"options\": {\"symlink\": false, \"versions\": {\"psalm/plugin-drupal\": \"dev-master\"}}}"
+    \"options\": {\"symlink\": false, \"versions\": {\"psalm/plugin-drupal\": \"999.0.0\"}}}"
 
 composer create-project --no-progress "drupal/recommended-project:^$major" "$tmp/project"
 cd "$tmp/project"
@@ -193,7 +195,7 @@ echo '<?php' >example.module
 echo '<?php' >modules/example_ui/src/ExampleUi.php
 composer init --quiet --name=drupal/example
 composer config repositories.plugin "$repository"
-composer require --quiet --dev psalm/plugin-drupal:dev-master
+composer require --quiet --dev psalm/plugin-drupal
 vendor/bin/psalm --init --error-level=1 || fail "init failed in the repository of a module"
 grep -qxF 'source example.module' <<<"$(config)" || fail "init did not list the module file"
 autoload modules/example_ui/src/

@@ -8,6 +8,8 @@ These issues come from this plugin. By default, Psalm reports them as errors at 
 
 ## Silence an issue
 
+`@psalm-suppress` is for PHP. In a YAML file, name the file in `psalm.xml` with `<file name="..."/>` in place of `<directory>` below, or use a [baseline](https://psalm.dev/docs/running_psalm/dealing_with_code_issues/#using-a-baseline-file).
+
 One call:
 
 ```php

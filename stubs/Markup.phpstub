@@ -22,11 +22,24 @@ class FormattableMarkup implements MarkupInterface, \Countable
     /**
      * The arguments are escaped, the string is not.
      *
+     * The string is a sink here, so it is escaped for what comes after: one defect gets one TaintedHtml.
+     *
      * @param string $string
      *
      * @psalm-taint-sink html $string
+     * @psalm-taint-specialize
+     * @psalm-flow ($string) -> return
+     * @psalm-taint-escape html
      */
     public function __construct($string, array $arguments) {}
+
+    /**
+     * @return string
+     *
+     * @psalm-taint-specialize
+     * @psalm-flow ($this) -> return
+     */
+    public function __toString() {}
 }
 
 namespace Drupal\Component\Utility;

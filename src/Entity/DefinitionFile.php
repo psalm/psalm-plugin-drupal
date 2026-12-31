@@ -29,6 +29,9 @@ use PhpParser\ParserFactory;
  */
 final class DefinitionFile
 {
+    /** An array of an annotation with the arrays in it. A brace in a string does not count. */
+    private const ARRAY = '(\{(?:"[^"]*"|[^{}"]++|(?5))*+\})';
+
     private function __construct(
         private readonly Class_ $class,
         public readonly string $name,
@@ -79,24 +82,41 @@ final class DefinitionFile
      */
     public function get(string $definition, string ...$path): ?string
     {
+        $key = \array_pop($path);
+
+        return $key === null ? null : $this->getItems($definition, ...$path)[$key] ?? null;
+    }
+
+    /**
+     * The items of an array in the definition, null for a value that is neither a string nor the name of a class
+     *
+     * @return array<string, string|null>
+     */
+    public function getItems(string $definition, string ...$path): array
+    {
         $value = $this->getArguments($definition);
         if ($value !== null) {
             foreach ($path as $key) {
                 $value = $value instanceof Array_ ? self::getItem($value, $key) : null;
             }
 
-            return self::getString($value);
+            $items = [];
+            foreach ($value instanceof Array_ ? $value->items : [] as $item) {
+                $key = self::getString($item->key);
+                if ($key !== null) {
+                    $items[$key] = self::getString($item->value);
+                }
+            }
+
+            return $items;
         }
 
-        $annotation = $this->getAnnotation($definition);
-        $last = \array_pop($path);
+        $items = self::parse($this->getAnnotation($definition) ?? '');
         foreach ($path as $key) {
-            $annotation = self::match($key, '\{((?:[^{}]|\{[^{}]*\})*)\}', $annotation);
+            $items = self::parse($items[$key][1] ?? '');
         }
 
-        $value = $last === null ? null : self::match($last, '"([^"]*)"', $annotation);
-
-        return $value === null ? null : \ltrim($value, '\\');
+        return \array_map(static fn(array $item): ?string => $item[0], $items);
     }
 
     /**
@@ -194,13 +214,32 @@ final class DefinitionFile
     }
 
     /**
-     * The value of a key in the text of an annotation, in the form that the pattern describes
+     * The items of an array in an annotation. A nested array is read as one value, so its keys stay in it.
+     *
+     * @return array<string, array{string|null, string}> key => the string, and the content of the nested array
      */
-    private static function match(string $key, string $value, ?string $annotation): ?string
+    private static function parse(string $array): array
     {
-        $pattern = '/(?:^|[\s,{(*])"?' . \preg_quote($key, '/') . '"?\s*=\s*' . $value . '/';
+        // Every string is matched as a whole, so nothing in it is taken for a key
+        \preg_match_all(
+            '/(?:"([^"]*)"|([\w-]+))(\s*=\s*(?:"([^"]*)"|' . self::ARRAY . ')?)?|(?5)/',
+            $array,
+            $matches,
+            \PREG_SET_ORDER | \PREG_UNMATCHED_AS_NULL,
+        );
 
-        return $annotation !== null && \preg_match($pattern, $annotation, $matches) === 1 ? $matches[1] : null;
+        $items = [];
+        foreach ($matches as $match) {
+            $key = $match[1] ?? $match[2] ?? null;
+            if ($key !== null && isset($match[3])) {
+                $items[$key] = [
+                    isset($match[4]) ? \ltrim($match[4], '\\') : null,
+                    \substr($match[5] ?? '', 1, -1),
+                ];
+            }
+        }
+
+        return $items;
     }
 
     private static function getItem(Array_ $array, string $key): ?Expr

@@ -17,7 +17,16 @@ use Drupal\Core\Field\BaseFieldDefinition;
  *   handlers = {
  *     "form" = {
  *       "default" = "Drupal\Core\Entity\ContentEntityForm",
+ *       "access" = "Drupal\example\Bare",
+ *       "storage" = "Drupal\example\Bare",
+ *       "bare" = "Drupal\example\Bare",
+ *       "interface" = "Drupal\Core\Entity\ContentEntityFormInterface",
+ *       "steps" = {"first" = {"custom" = "Drupal\Core\Entity\ContentEntityForm"}},
  *     },
+ *     "access" = "Drupal\example\ExampleAccess",
+ *     "view_builder" = Drupal\example\Bare::VIEW_BUILDER,
+ *     "list_builder" = "Drupal\nope\ListBuilder",
+ *     "custom" = "Drupal\example\Bare",
  *   },
  *   entity_keys = {
  *     "id" = "eid",

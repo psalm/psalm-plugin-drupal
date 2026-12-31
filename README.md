@@ -65,6 +65,7 @@ The plugin looks for Drupal in the directory of `psalm.xml`, in `web`, `docroot`
 ```php
 $storage = $entity_type_manager->getStorage('node'); // NodeStorage<Node>
 $node = $storage->load(1);                           // Node|null
+$entity_type_manager->getViewBuilder('node');        // NodeViewBuilder
 
 $node->title->value;         // string|null
 $node->get('uid')->entity;   // User|null
@@ -110,7 +111,7 @@ These count as used:
 
 - The release packages of Drupal 12 contain no tests, so Psalm does not know base classes such as `KernelTestBase`. It does if Composer installs core from source: run `composer config preferred-install.drupal/core source`, then `composer reinstall drupal/core`. See [the change record](https://www.drupal.org/node/3618953).
 - Fields that a module adds in `hook_entity_base_field_info()` are `mixed`, and so is every other unknown property of an entity. A misspelled field is not reported.
-- `hook_entity_type_alter()` and service providers can replace a class. The plugin gives the class of the definition.
+- `hook_entity_type_alter()` and service providers can replace a class. The plugin gives the class of the definition, and a handler or form that a hook adds keeps the declared type.
 - Stored XSS is not found, because stored content is no input.
 - Keys that are assigned later, such as `$build['#pre_render'][] = $x`, are not checked.
 - A form whose route only has `_entity_access` or `_custom_access` counts as a form for visitors.

@@ -29,7 +29,7 @@ final class Plugin implements PluginEntryPointInterface, PluginFileExtensionsInt
         Hooks\RenderArraySinks::class,
         Hooks\CallbackReferences::class,
         Hooks\UsedByDrupal::class,
-        Hooks\EntityStorageTypes::class,
+        Hooks\EntityHandlerTypes::class,
         Hooks\EntityFieldTypes::class,
         Hooks\MagicFieldIssues::class,
         Hooks\MarkupConcatenation::class,
@@ -74,7 +74,7 @@ final class Plugin implements PluginEntryPointInterface, PluginFileExtensionsInt
         Hooks\RouteParameterTaints::configure($project);
         Hooks\FormValueTaints::configure($project);
         Hooks\UsedByDrupal::configure($project);
-        Hooks\EntityStorageTypes::configure($entity_types);
+        Hooks\EntityHandlerTypes::configure($entity_types);
         Hooks\EntityFieldTypes::configure($entity_types, $registration->codebase);
 
         foreach (self::HANDLERS as $handler) {

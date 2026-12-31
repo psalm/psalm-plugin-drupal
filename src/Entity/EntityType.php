@@ -19,6 +19,5 @@ final class EntityType
         public readonly array $interfaces,
         public readonly string $storage,
         public readonly ?array $fields,
-    ) {
-    }
+    ) {}
 }

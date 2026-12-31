@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Psalm\DrupalPlugin\Hooks;
 
-use Override;
 use Psalm\DrupalPlugin\Project;
 use Psalm\Plugin\EventHandler\ClassFilePathProviderInterface;
 
@@ -20,7 +19,7 @@ final class ClassFileLocator implements ClassFilePathProviderInterface
         self::$project = $project;
     }
 
-    #[Override]
+    #[\Override]
     public static function getClassFilePath(string $class): ?string
     {
         return self::$project?->getClassFile($class);

@@ -4,13 +4,10 @@ declare(strict_types=1);
 
 namespace Psalm\DrupalPlugin\Hooks;
 
-use Override;
 use PhpParser\Node\Expr\Variable;
 use Psalm\DrupalPlugin\Project;
 use Psalm\Plugin\EventHandler\AddTaintsInterface;
 use Psalm\Plugin\EventHandler\Event\AddRemoveTaintsEvent;
-
-use function is_string;
 
 /**
  * The argument `$name` of a controller for the path `/hello/{name}` is text of the URL.
@@ -25,14 +22,14 @@ final class RouteParameterTaints implements AddTaintsInterface
         self::$parameters = $project->getRouteParameters();
     }
 
-    #[Override]
+    #[\Override]
     public static function addTaints(AddRemoveTaintsEvent $event): int
     {
         $variable = $event->getExpr();
         $method = $event->getContext()->calling_method_id;
         if ($method === null
             || !$variable instanceof Variable
-            || !is_string($variable->name)
+            || !\is_string($variable->name)
             || !isset(self::$parameters[$method][$variable->name])
         ) {
             return 0;

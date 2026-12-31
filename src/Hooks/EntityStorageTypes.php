@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Psalm\DrupalPlugin\Hooks;
 
-use Override;
 use Psalm\DrupalPlugin\Entity\EntityTypes;
 use Psalm\Plugin\EventHandler\Event\MethodReturnTypeProviderEvent;
 use Psalm\Plugin\EventHandler\MethodReturnTypeProviderInterface;
@@ -14,10 +13,6 @@ use Psalm\Type\Atomic\TGenericObject;
 use Psalm\Type\Atomic\TNamedObject;
 use Psalm\Type\Atomic\TNull;
 use Psalm\Type\Union;
-
-use function array_values;
-use function in_array;
-use function strtolower;
 
 /**
  * `$entity_type_manager->getStorage('node')` returns the storage of nodes, and that storage loads nodes.
@@ -51,31 +46,31 @@ final class EntityStorageTypes implements MethodReturnTypeProviderInterface
         self::$entity_types = $entity_types;
     }
 
-    #[Override]
+    #[\Override]
     public static function getClassLikeNames(): array
     {
         $classes = [];
         foreach ([...self::MANAGERS, ...self::STORAGES] as $class) {
-            $classes[strtolower($class)] = $class;
+            $classes[\strtolower($class)] = $class;
         }
 
         foreach (self::$entity_types->types ?? [] as $type) {
-            $classes[strtolower($type->storage)] = $type->storage;
+            $classes[\strtolower($type->storage)] = $type->storage;
         }
 
-        return array_values($classes);
+        return \array_values($classes);
     }
 
-    #[Override]
+    #[\Override]
     public static function getMethodReturnType(MethodReturnTypeProviderEvent $event): ?Union
     {
-        if (in_array($event->getFqClasslikeName(), self::MANAGERS, true)) {
+        if (\in_array($event->getFqClasslikeName(), self::MANAGERS, true)) {
             return $event->getMethodNameLowercase() === 'getstorage' ? self::getStorage($event) : null;
         }
 
         $method = $event->getMethodNameLowercase();
-        $is_list = in_array($method, ['loadmultiple', 'loadbyproperties', 'loadmultiplerevisions'], true);
-        $is_nullable = in_array($method, ['load', 'loadunchanged', 'loadrevision', 'loadrevisionunchanged'], true);
+        $is_list = \in_array($method, ['loadmultiple', 'loadbyproperties', 'loadmultiplerevisions'], true);
+        $is_nullable = \in_array($method, ['load', 'loadunchanged', 'loadrevision', 'loadrevisionunchanged'], true);
         if (!$is_list && !$is_nullable && $method !== 'create') {
             return null;
         }
@@ -122,8 +117,8 @@ final class EntityStorageTypes implements MethodReturnTypeProviderInterface
         $class = $event->getCalledFqClasslikeName() ?? $event->getFqClasslikeName();
         $entity = null;
         foreach (self::$entity_types->types ?? [] as $type) {
-            if (strtolower($type->storage) === strtolower($class)) {
-                if ($entity !== null || in_array($type->storage, self::STORAGES, true)) {
+            if (\strtolower($type->storage) === \strtolower($class)) {
+                if ($entity !== null || \in_array($type->storage, self::STORAGES, true)) {
                     return null;
                 }
 

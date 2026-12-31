@@ -4,13 +4,10 @@ declare(strict_types=1);
 
 namespace Psalm\DrupalPlugin\Hooks;
 
-use Override;
 use Psalm\Issue\NoInterfaceProperties;
 use Psalm\Issue\UndefinedMagicPropertyAssignment;
 use Psalm\Plugin\EventHandler\BeforeAddIssueInterface;
 use Psalm\Plugin\EventHandler\Event\BeforeAddIssueEvent;
-
-use function explode;
 
 /**
  * Entities, lists of field items and field items take any property in __get() and __set().
@@ -20,13 +17,13 @@ use function explode;
  */
 final class MagicFieldIssues implements BeforeAddIssueInterface
 {
-    #[Override]
+    #[\Override]
     public static function beforeAddIssue(BeforeAddIssueEvent $event): ?bool
     {
         $issue = $event->getIssue();
         $class = match (true) {
             $issue instanceof NoInterfaceProperties => $issue->fq_classlike_name,
-            $issue instanceof UndefinedMagicPropertyAssignment => explode('::$', $issue->property_id)[0],
+            $issue instanceof UndefinedMagicPropertyAssignment => \explode('::$', $issue->property_id)[0],
             default => null,
         };
 

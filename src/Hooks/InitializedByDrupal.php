@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Psalm\DrupalPlugin\Hooks;
 
-use Override;
 use PhpParser\Node;
 use PhpParser\Node\Expr\Assign;
 use PhpParser\Node\Expr\MethodCall;
@@ -18,14 +17,6 @@ use Psalm\Codebase;
 use Psalm\Plugin\EventHandler\AfterCodebasePopulatedInterface;
 use Psalm\Plugin\EventHandler\Event\AfterCodebasePopulatedEvent;
 use Psalm\Storage\ClassLikeStorage;
-
-use function array_key_exists;
-use function array_pop;
-use function is_string;
-use function str_starts_with;
-use function strrpos;
-use function strtolower;
-use function substr;
 
 /**
  * Knows the properties that have a value although no constructor gives them one:
@@ -47,7 +38,7 @@ final class InitializedByDrupal implements AfterCodebasePopulatedInterface
         'init' => 'drupal\views\plugin\views\viewsplugininterface',
     ];
 
-    #[Override]
+    #[\Override]
     public static function afterCodebasePopulated(AfterCodebasePopulatedEvent $event): void
     {
         $codebase = $event->getCodebase();
@@ -61,13 +52,13 @@ final class InitializedByDrupal implements AfterCodebasePopulatedInterface
 
             foreach ($storage->appearing_property_ids as $name => $_) {
                 $declaring = $storage->declaring_property_ids[$name] ?? null;
-                if ($declaring === null || array_key_exists($declaring, $seen)) {
+                if ($declaring === null || \array_key_exists($declaring, $seen)) {
                     continue;
                 }
 
                 $seen[$declaring] = true;
                 $declaring_storage = $codebase->classlike_storage_provider->get($declaring);
-                if (str_starts_with(strtolower($declaring_storage->name), 'drupal\\')
+                if (\str_starts_with(\strtolower($declaring_storage->name), 'drupal\\')
                     && !self::isInProject($codebase, $declaring_storage)
                 ) {
                     self::markSetLater($codebase, $declaring_storage);
@@ -157,7 +148,7 @@ final class InitializedByDrupal implements AfterCodebasePopulatedInterface
         $assigned = [];
         $queue = [$method];
         $visited = [];
-        while (($current = array_pop($queue)) !== null) {
+        while (($current = \array_pop($queue)) !== null) {
             if (isset($visited[$current->name->toLowerString()])) {
                 continue;
             }
@@ -165,7 +156,7 @@ final class InitializedByDrupal implements AfterCodebasePopulatedInterface
             $visited[$current->name->toLowerString()] = true;
             $assigned += self::getAssignments($current, 'this');
             foreach ($current->params as $parameter) {
-                if ($parameter->isPromoted() && $parameter->var instanceof Variable && is_string($parameter->var->name)) {
+                if ($parameter->isPromoted() && $parameter->var instanceof Variable && \is_string($parameter->var->name)) {
                     $assigned[$parameter->var->name] = true;
                 }
             }
@@ -219,8 +210,8 @@ final class InitializedByDrupal implements AfterCodebasePopulatedInterface
         }
 
         $name = $storage->name;
-        $separator = strrpos($name, '\\');
-        $short_name = strtolower($separator === false ? $name : substr($name, $separator + 1));
+        $separator = \strrpos($name, '\\');
+        $short_name = \strtolower($separator === false ? $name : \substr($name, $separator + 1));
 
         $statements = $codebase->getStatementsForFile($storage->location->file_path);
         foreach ((new NodeFinder())->findInstanceOf($statements, ClassLike::class) as $class) {

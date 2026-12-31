@@ -7,12 +7,6 @@ namespace Psalm\DrupalPlugin\Entity;
 use Psalm\Codebase;
 use Psalm\DrupalPlugin\Project;
 
-use function array_key_exists;
-use function array_replace;
-use function array_values;
-use function count;
-use function strtolower;
-
 /**
  * The entity types and field types of core and of the modules, from their PHP files and from configuration files
  */
@@ -43,8 +37,7 @@ final class EntityTypes
         public readonly array $types,
         public readonly array $field_types,
         private readonly array $properties,
-    ) {
-    }
+    ) {}
 
     public static function read(Project $project): self
     {
@@ -57,8 +50,8 @@ final class EntityTypes
                 continue;
             }
 
-            $class = strtolower($file->name);
-            $parents[$class] = strtolower($file->getParent() ?? '');
+            $class = \strtolower($file->name);
+            $parents[$class] = \strtolower($file->getParent() ?? '');
             $properties[$class] = $file->getCreated('DataDefinition') + $file->getCreated('DataReferenceDefinition');
             $id = $file->get('FieldType', 'id');
             if ($id !== null) {
@@ -98,14 +91,14 @@ final class EntityTypes
      */
     public function getByClass(Codebase $codebase, string $class): ?EntityType
     {
-        $key = strtolower($class);
-        if (array_key_exists($key, $this->by_class)) {
+        $key = \strtolower($class);
+        if (\array_key_exists($key, $this->by_class)) {
             return $this->by_class[$key];
         }
 
         $found = [];
         foreach ($this->types as $type) {
-            if (strtolower($type->class) === $key) {
+            if (\strtolower($type->class) === $key) {
                 return $this->by_class[$key] = $type;
             }
 
@@ -118,7 +111,7 @@ final class EntityTypes
             }
         }
 
-        return $this->by_class[$key] = count($found) === 1 ? $found[0] : null;
+        return $this->by_class[$key] = \count($found) === 1 ? $found[0] : null;
     }
 
     /**
@@ -126,7 +119,7 @@ final class EntityTypes
      */
     public function getProperties(string $item_class): ?array
     {
-        return $this->properties[strtolower($item_class)] ?? null;
+        return $this->properties[\strtolower($item_class)] ?? null;
     }
 
     /**
@@ -145,7 +138,7 @@ final class EntityTypes
             $classes[$type->list_class] = $type->list_class;
         }
 
-        return array_values($classes);
+        return \array_values($classes);
     }
 
     /**
@@ -166,7 +159,7 @@ final class EntityTypes
             $file->getInterfaces(),
             $file->get($definition, 'handlers', 'storage') ?? ($is_content ? self::SQL_STORAGE : self::CONFIG_STORAGE),
             $is_content
-                ? array_replace(
+                ? \array_replace(
                     $configured[$id] ?? [],
                     self::readKeys($file),
                     $file->getCreated('BaseFieldDefinition'),

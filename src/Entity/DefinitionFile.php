@@ -23,15 +23,6 @@ use PhpParser\NodeTraverser;
 use PhpParser\NodeVisitor\NameResolver;
 use PhpParser\ParserFactory;
 
-use function array_pop;
-use function file_get_contents;
-use function ltrim;
-use function preg_match;
-use function preg_quote;
-use function str_ends_with;
-use function strrpos;
-use function substr;
-
 /**
  * A PHP file with a class that Drupal discovers by an attribute, or by the annotation that attributes replaced.
  * It is only parsed: loading the class would need Drupal's autoloader.
@@ -41,13 +32,12 @@ final class DefinitionFile
     private function __construct(
         private readonly Class_ $class,
         public readonly string $name,
-    ) {
-    }
+    ) {}
 
     public static function read(string $file): ?self
     {
         try {
-            $statements = (new ParserFactory())->createForHostVersion()->parse((string) file_get_contents($file));
+            $statements = (new ParserFactory())->createForHostVersion()->parse((string) \file_get_contents($file));
         } catch (Error) {
             return null;
         }
@@ -99,14 +89,14 @@ final class DefinitionFile
         }
 
         $annotation = $this->getAnnotation($definition);
-        $last = array_pop($path);
+        $last = \array_pop($path);
         foreach ($path as $key) {
             $annotation = self::match($key, '\{((?:[^{}]|\{[^{}]*\})*)\}', $annotation);
         }
 
         $value = $last === null ? null : self::match($last, '"([^"]*)"', $annotation);
 
-        return $value === null ? null : ltrim($value, '\\');
+        return $value === null ? null : \ltrim($value, '\\');
     }
 
     /**
@@ -155,7 +145,7 @@ final class DefinitionFile
 
         if (!$expr instanceof StaticCall
             || !$expr->class instanceof Name
-            || !str_ends_with('\\' . $expr->class->toString(), $class)
+            || !\str_ends_with('\\' . $expr->class->toString(), $class)
             || !$expr->name instanceof Identifier
             || $expr->name->name !== 'create'
             || $expr->isFirstClassCallable()
@@ -173,8 +163,8 @@ final class DefinitionFile
         foreach ($this->class->attrGroups as $group) {
             foreach ($group->attrs as $attribute) {
                 $name = $attribute->name->toString();
-                $separator = strrpos($name, '\\');
-                if (($separator === false ? $name : substr($name, $separator + 1)) !== $definition) {
+                $separator = \strrpos($name, '\\');
+                if (($separator === false ? $name : \substr($name, $separator + 1)) !== $definition) {
                     continue;
                 }
 
@@ -198,7 +188,7 @@ final class DefinitionFile
     {
         $comment = $this->class->getDocComment()?->getText() ?? '';
 
-        return preg_match('/^\s*\*\s*@' . preg_quote($definition, '/') . '\((.*)\)/ms', $comment, $matches) === 1
+        return \preg_match('/^\s*\*\s*@' . \preg_quote($definition, '/') . '\((.*)\)/ms', $comment, $matches) === 1
             ? $matches[1]
             : null;
     }
@@ -208,9 +198,9 @@ final class DefinitionFile
      */
     private static function match(string $key, string $value, ?string $annotation): ?string
     {
-        $pattern = '/(?:^|[\s,{(*])"?' . preg_quote($key, '/') . '"?\s*=\s*' . $value . '/';
+        $pattern = '/(?:^|[\s,{(*])"?' . \preg_quote($key, '/') . '"?\s*=\s*' . $value . '/';
 
-        return $annotation !== null && preg_match($pattern, $annotation, $matches) === 1 ? $matches[1] : null;
+        return $annotation !== null && \preg_match($pattern, $annotation, $matches) === 1 ? $matches[1] : null;
     }
 
     private static function getItem(Array_ $array, string $key): ?Expr
@@ -227,7 +217,7 @@ final class DefinitionFile
     private static function getString(?Expr $expr): ?string
     {
         return match (true) {
-            $expr instanceof String_ => ltrim($expr->value, '\\'),
+            $expr instanceof String_ => \ltrim($expr->value, '\\'),
             $expr instanceof ClassConstFetch
                 && $expr->class instanceof Name
                 && $expr->name instanceof Identifier

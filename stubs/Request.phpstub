@@ -63,6 +63,19 @@ class Response
     public function setContent(?string $content): static {}
 }
 
+/**
+ * The type is JSON, or JavaScript, unless the headers have another one
+ */
+class JsonResponse extends Response
+{
+    /**
+     * @return $this
+     *
+     * @psalm-taint-sink none $content
+     */
+    public function setContent(?string $content): static {}
+}
+
 namespace Symfony\Component\HttpFoundation\File;
 
 class UploadedFile extends File

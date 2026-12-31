@@ -33,6 +33,7 @@ final class Plugin implements
         Hooks\ServiceReturnTypeProvider::class,
         Hooks\QueryExtenders::class,
         Hooks\RouteParameterTaints::class,
+        Hooks\ResponseContentTypes::class,
         Hooks\FormValueTaints::class,
         Hooks\RenderArraySinks::class,
         Hooks\CallbackReferences::class,

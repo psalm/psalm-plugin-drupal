@@ -32,6 +32,7 @@ final class Plugin implements
         Hooks\ClassFileLocator::class,
         Hooks\ServiceReturnTypeProvider::class,
         Hooks\QueryExtenders::class,
+        Hooks\AttributeUrls::class,
         Hooks\RouteParameterTaints::class,
         Hooks\FormValueTaints::class,
         Hooks\RenderArraySinks::class,

@@ -114,6 +114,7 @@ Only a schema with the constraint `FullyValidatable`, such as `system.cron`, tel
 | `#pre_render`, `#lazy_builder` and other callbacks in a render array | |
 | `TrustedRedirectResponse` | `RedirectResponse`: Drupal keeps it on the site |
 | `FileSystemInterface::delete()`, `deleteRecursive()`, `unlink()` | |
+| names, and URLs in `href`, `xlink:href`, `src`, `action` and `formaction`, set on an `Attribute` with `[]` or `setAttribute()` | its other values: core escapes them |
 
 A form configures the site if it extends `ConfigFormBase`, belongs to a plugin or to a configuration entity, or if all of its routes ask for a permission with `restrict access: true`. The routes of the forms that extend it count too. The Drupal security team does not treat what such a permission allows as a vulnerability.
 

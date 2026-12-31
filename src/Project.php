@@ -17,8 +17,8 @@ final class Project
 {
     /** Directories that never hold another extension, or only those of tests */
     private const SKIPPED = [
-        '.git', 'vendor', 'node_modules', 'src', 'tests', 'config', 'css', 'js', 'images', 'templates', 'assets',
-        'translations', 'files',
+        '.', '..', '.git', 'vendor', 'node_modules', 'src', 'tests', 'config', 'css', 'js', 'images', 'templates',
+        'assets', 'translations', 'files',
     ];
 
     /** Below `Drupal\`: the namespaces in core/tests */
@@ -640,57 +640,72 @@ final class Project
     }
 
     /**
-     * Follows links, as Composer links the packages of path repositories. All paths are real ones, so an extension
-     * has the directory of the files that Psalm analyzes.
+     * Follows links, as Composer links the packages of path repositories. An extension has its real directory, that
+     * of the files that Psalm analyzes. The order is that of the installed paths, as it decides which of two
+     * extensions of a name, or of two definitions of a service, wins.
      *
      * @param string $project the real directory of psalm.xml, with a trailing separator
      * @param array<string, true> $visited the directories walked by any call, so that a circle of links ends
-     * @return list<string>
+     * @return array<string, string> installed path of an info file => its real path
      */
     private static function findInfoFiles(string $directory, string $project, array &$visited): array
     {
         $files = [];
-        $stack = [self::normalize($directory)];
+        $packages = [];
+        $root = self::normalize($directory);
+        // Pairs of an installed path, with a trailing separator, and a real directory
+        $stack = \is_dir($root) ? [[$root . \DIRECTORY_SEPARATOR, $root]] : [];
         while ($stack !== []) {
-            $current = \array_pop($stack);
-            if (isset($visited[$current])) {
+            [$installed, $current] = \array_pop($stack);
+            // A file system root is its own parent. Walking it would walk the whole disk.
+            if (isset($visited[$current]) || \dirname($current) === $current) {
                 continue;
             }
 
             $visited[$current] = true;
-            foreach (self::readDirectory($current) as $name => $path) {
+            $directories = [];
+            foreach (self::readDirectory($current) as $name) {
                 if (\in_array($name, self::SKIPPED, true)) {
                     continue;
                 }
 
+                $path = $current . \DIRECTORY_SEPARATOR . $name;
                 if (!\is_dir($path)) {
                     // is_file() is false for a dead link
                     if (\str_ends_with($name, '.info.yml') && \is_file($path)) {
-                        $files[] = $path;
+                        $files[$installed . $name] = $path;
                     }
                 } elseif (!\is_link($path)) {
-                    $stack[] = $path;
+                    $directories[$installed . $name . \DIRECTORY_SEPARATOR] = $path;
                 } else {
-                    // Outside the project only a package is followed: a link to / must not walk the whole disk
+                    // Outside the project only a package is followed
                     $target = \realpath($path);
-                    if ($target !== false
-                        && (\str_starts_with($target . \DIRECTORY_SEPARATOR, $project) || self::holdsInfoFile($target))
+                    if ($target !== false && !isset($visited[$target])
+                        && (\str_starts_with($target . \DIRECTORY_SEPARATOR, $project)
+                            || ($packages[$target] ??= self::holdsInfoFile($target)))
                     ) {
-                        $stack[] = $target;
+                        $directories[$installed . $name . \DIRECTORY_SEPARATOR] = $target;
                     }
                 }
             }
+
+            // Last on the stack is walked first: the order of the files, so that a directory with two names gets the
+            // one that comes first
+            \krsort($directories, \SORT_STRING);
+            foreach ($directories as $next => $real) {
+                $stack[] = [$next, $real];
+            }
         }
 
-        \sort($files);
+        \ksort($files, \SORT_STRING);
 
         return $files;
     }
 
     private static function holdsInfoFile(string $directory): bool
     {
-        foreach (self::readDirectory($directory) as $name => $path) {
-            if (\str_ends_with($name, '.info.yml') && \is_file($path)) {
+        foreach (self::readDirectory($directory) as $name) {
+            if (\str_ends_with($name, '.info.yml') && \is_file($directory . \DIRECTORY_SEPARATOR . $name)) {
                 return true;
             }
         }
@@ -699,18 +714,11 @@ final class Project
     }
 
     /**
-     * @return iterable<string, string> name => path, nothing for a directory that cannot be read
+     * @return list<string> the names in a directory, none if it cannot be read
      */
-    private static function readDirectory(string $directory): iterable
+    private static function readDirectory(string $directory): array
     {
-        try {
-            /** @var iterable<string, string> */
-            return new \FilesystemIterator(
-                $directory,
-                \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::KEY_AS_FILENAME | \FilesystemIterator::CURRENT_AS_PATHNAME,
-            );
-        } catch (\UnexpectedValueException) {
-            return [];
-        }
+        // Asked first, as scandir() warns for such a directory
+        return \is_readable($directory) ? (\scandir($directory, \SCANDIR_SORT_NONE) ?: []) : [];
     }
 }

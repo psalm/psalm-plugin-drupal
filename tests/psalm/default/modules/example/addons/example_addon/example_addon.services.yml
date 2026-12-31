@@ -1,0 +1,6 @@
+services:
+  # `addons/` sorts before `example.info.yml`, so the parent module comes later and its definition, which is not
+  # deprecated, wins
+  example.greeter:
+    class: Drupal\example\Greeter
+    deprecated: 'The "%service_id%" service is deprecated.'

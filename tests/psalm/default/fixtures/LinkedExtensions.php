@@ -8,7 +8,8 @@ use function Psalm\Testing\assertType;
 
 function services(): void
 {
-    // modules/example_linked -> ../packages/example_linked, which holds a link into a circle
+    // modules/example_linked -> ../packages/example_linked, which holds a link into a circle. It comes before the
+    // extension of the same name in modules/later, whatever the name of the directory it leads to.
     assertType('\Drupal\example_linked\Greeter', \Drupal::service('example_linked.greeter'));
     assertType('string', \Drupal::service('example_linked.greeter')->greet());
 

@@ -1,0 +1,234 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Psalm\DrupalPlugin\Hooks;
+
+use Override;
+use PhpParser\Node;
+use PhpParser\Node\Expr\Assign;
+use PhpParser\Node\Expr\MethodCall;
+use PhpParser\Node\Expr\PropertyFetch;
+use PhpParser\Node\Expr\Variable;
+use PhpParser\Node\Identifier;
+use PhpParser\Node\Stmt\ClassLike;
+use PhpParser\Node\Stmt\ClassMethod;
+use PhpParser\NodeFinder;
+use Psalm\Codebase;
+use Psalm\Plugin\EventHandler\AfterCodebasePopulatedInterface;
+use Psalm\Plugin\EventHandler\Event\AfterCodebasePopulatedEvent;
+use Psalm\Storage\ClassLikeStorage;
+
+use function array_key_exists;
+use function array_pop;
+use function is_string;
+use function str_starts_with;
+use function strrpos;
+use function strtolower;
+use function substr;
+
+/**
+ * Knows the properties that have a value although no constructor gives them one:
+ *
+ * - those of a base class or a trait of Drupal that sets them later, `FormBase::$configFactory` in configFactory()
+ * - those that create() sets, which is how Drupal makes controllers, forms and plugins
+ * - those that buildForm() of a form and init() of a Views plugin set, which Drupal calls before the other methods
+ *
+ * A property that the constructor of the base class sets is still reported: a class that does not call that
+ * constructor leaves it without a value.
+ */
+final class InitializedByDrupal implements AfterCodebasePopulatedInterface
+{
+    /** Method => the interface that makes Drupal call it first, or null for a static factory */
+    private const INITIALIZERS = [
+        'create' => null,
+        'createinstance' => null,
+        'buildform' => 'drupal\core\form\forminterface',
+        'init' => 'drupal\views\plugin\views\viewsplugininterface',
+    ];
+
+    #[Override]
+    public static function afterCodebasePopulated(AfterCodebasePopulatedEvent $event): void
+    {
+        $codebase = $event->getCodebase();
+        $seen = [];
+        foreach ($codebase->classlike_storage_provider->getAll() as $storage) {
+            if (!self::isInProject($codebase, $storage)) {
+                continue;
+            }
+
+            self::markInitializers($codebase, $storage);
+
+            foreach ($storage->appearing_property_ids as $name => $_) {
+                $declaring = $storage->declaring_property_ids[$name] ?? null;
+                if ($declaring === null || array_key_exists($declaring, $seen)) {
+                    continue;
+                }
+
+                $seen[$declaring] = true;
+                $declaring_storage = $codebase->classlike_storage_provider->get($declaring);
+                if (str_starts_with(strtolower($declaring_storage->name), 'drupal\\')
+                    && !self::isInProject($codebase, $declaring_storage)
+                ) {
+                    self::markSetLater($codebase, $declaring_storage);
+                }
+            }
+        }
+    }
+
+    private static function isInProject(Codebase $codebase, ClassLikeStorage $storage): bool
+    {
+        return $storage->location !== null && $codebase->config->isInProjectDirs($storage->location->file_path);
+    }
+
+    /**
+     * Marks the properties of a base class or trait of Drupal that its own constructor leaves unset
+     */
+    private static function markSetLater(Codebase $codebase, ClassLikeStorage $storage): void
+    {
+        $open = [];
+        foreach ($storage->properties as $name => $property) {
+            if (!$property->is_static && !$property->has_default) {
+                $open[$name] = true;
+            }
+        }
+
+        $class = $open === [] ? null : self::getClass($codebase, $storage);
+        if ($class === null) {
+            return;
+        }
+
+        $constructor = $class->getMethod('__construct');
+        $set_by_constructor = $constructor === null ? [] : self::getOwnAssignments($class, $constructor);
+        $set_by_trait = [];
+        if ($storage->is_trait) {
+            foreach ($class->getMethods() as $method) {
+                $set_by_trait += self::getAssignments($method, 'this');
+            }
+        }
+
+        foreach ($open as $name => $_) {
+            // A trait that never sets the property leaves that to the class
+            if (!isset($set_by_constructor[$name]) && (!$storage->is_trait || isset($set_by_trait[$name]))) {
+                $storage->initialized_properties[$name] = true;
+            }
+        }
+    }
+
+    /**
+     * Marks the properties that the methods which Drupal calls first set
+     */
+    private static function markInitializers(Codebase $codebase, ClassLikeStorage $storage): void
+    {
+        $class = null;
+        foreach (self::INITIALIZERS as $method_name => $interface) {
+            if (!isset($storage->methods[$method_name])
+                || ($interface !== null && !isset($storage->class_implements[$interface]))
+                || ($interface === null && !$storage->methods[$method_name]->is_static)
+            ) {
+                continue;
+            }
+
+            $class ??= self::getClass($codebase, $storage);
+            $method = $class?->getMethod($method_name);
+            if ($class === null || $method === null) {
+                continue;
+            }
+
+            $assigned = $interface === null
+                ? self::getAssignments($method, null)
+                : self::getOwnAssignments($class, $method);
+            foreach ($assigned as $name => $_) {
+                $declaring = $storage->declaring_property_ids[$name] ?? null;
+                if ($declaring !== null) {
+                    $codebase->classlike_storage_provider->get($declaring)->initialized_properties[$name] = true;
+                }
+            }
+        }
+    }
+
+    /**
+     * The properties of `$this` that a method sets, also through the methods of the class that it calls
+     *
+     * @return array<string, true>
+     */
+    private static function getOwnAssignments(ClassLike $class, ClassMethod $method): array
+    {
+        $assigned = [];
+        $queue = [$method];
+        $visited = [];
+        while (($current = array_pop($queue)) !== null) {
+            if (isset($visited[$current->name->toLowerString()])) {
+                continue;
+            }
+
+            $visited[$current->name->toLowerString()] = true;
+            $assigned += self::getAssignments($current, 'this');
+            foreach ($current->params as $parameter) {
+                if ($parameter->isPromoted() && $parameter->var instanceof Variable && is_string($parameter->var->name)) {
+                    $assigned[$parameter->var->name] = true;
+                }
+            }
+
+            foreach ((new NodeFinder())->findInstanceOf($current->stmts ?? [], MethodCall::class) as $call) {
+                $called = $call->var instanceof Variable
+                    && $call->var->name === 'this'
+                    && $call->name instanceof Identifier
+                        ? $class->getMethod($call->name->name)
+                        : null;
+                if ($called !== null) {
+                    $queue[] = $called;
+                }
+            }
+        }
+
+        return $assigned;
+    }
+
+    /**
+     * @param string|null $variable the variable with the object, null for any but `$this`
+     * @return array<string, true>
+     */
+    private static function getAssignments(ClassMethod $method, ?string $variable): array
+    {
+        $assigned = [];
+        $assignments = (new NodeFinder())->find(
+            $method->stmts ?? [],
+            static fn(Node $node): bool => $node instanceof Assign || $node instanceof Node\Expr\AssignOp\Coalesce,
+        );
+        foreach ($assignments as $assignment) {
+            $target = $assignment instanceof Assign || $assignment instanceof Node\Expr\AssignOp\Coalesce
+                ? $assignment->var
+                : null;
+            if ($target instanceof PropertyFetch
+                && $target->name instanceof Identifier
+                && $target->var instanceof Variable
+                && ($variable === null ? $target->var->name !== 'this' : $target->var->name === $variable)
+            ) {
+                $assigned[$target->name->name] = true;
+            }
+        }
+
+        return $assigned;
+    }
+
+    private static function getClass(Codebase $codebase, ClassLikeStorage $storage): ?ClassLike
+    {
+        if ($storage->location === null) {
+            return null;
+        }
+
+        $name = $storage->name;
+        $separator = strrpos($name, '\\');
+        $short_name = strtolower($separator === false ? $name : substr($name, $separator + 1));
+
+        $statements = $codebase->getStatementsForFile($storage->location->file_path);
+        foreach ((new NodeFinder())->findInstanceOf($statements, ClassLike::class) as $class) {
+            if ($class->name?->toLowerString() === $short_name) {
+                return $class;
+            }
+        }
+
+        return null;
+    }
+}

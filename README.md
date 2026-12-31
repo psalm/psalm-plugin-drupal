@@ -6,18 +6,25 @@
 
 <h1 align="center">Drupal plugin for Psalm</h1>
 
-A [Psalm](https://psalm.dev) plugin for Drupal 11. Psalm learns where modules are, which class a service has, what input of a visitor is, and which code Drupal calls.
+This plugin teaches [Psalm](https://psalm.dev) how Drupal 11 works, so that Psalm finds more real problems in your modules and themes and reports fewer false positives:
 
-It reads the files of the project. It needs no installed site and no database.
+- **Type errors** in code that uses services, entities, fields and other Drupal APIs
+- **Security vulnerabilities**, such as SQL injection and cross-site scripting, by following user input through the code (taint analysis)
+- **Dead code**: classes and methods that neither your code nor Drupal uses
+
+The plugin only reads the files of the project. It needs no installed site and no database.
 
 ## Installation
 
 ```shell
-composer require --dev psalm/plugin-drupal
+composer require --dev psalm/plugin-drupal:dev-master
+vendor/bin/psalm --init web/modules/custom
 vendor/bin/psalm-plugin enable psalm/plugin-drupal
 ```
 
-Name your own code in `psalm.xml`:
+There is no release yet, so Composer needs `dev-master`. Skip `--init` if the project has a `psalm.xml`.
+
+`psalm.xml` names your own code:
 
 ```xml
 <projectFiles>

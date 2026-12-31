@@ -22,18 +22,26 @@ The plugin only reads the files of the project. It needs no installed site and n
 
 ```shell
 composer require --dev psalm/plugin-drupal:dev-master
-vendor/bin/psalm --init web/modules/custom
+vendor/bin/psalm --init
 ```
 
-There is no release yet, so Composer needs `dev-master`. If the project already has a `psalm.xml`, run `vendor/bin/psalm-plugin enable psalm/plugin-drupal` instead of `--init`.
+There is no release yet, so Composer needs `dev-master`.
 
-`psalm.xml` names your own code:
+Init lists the custom modules, themes and profiles that exist, without their tests. Where there is no `custom` directory, it lists all of that kind but `contrib`.
+
+A project that already has a `psalm.xml` runs `vendor/bin/psalm-plugin enable psalm/plugin-drupal` instead of `--init`. It names its code like this:
 
 ```xml
 <projectFiles>
     <directory name="web/modules/custom"/>
+    <ignoreFiles allowMissingFiles="true">
+        <directory name="vendor"/>
+        <directory name="web/modules/custom/**/tests"/>
+    </ignoreFiles>
 </projectFiles>
 ```
+
+With existing errors, `vendor/bin/psalm --set-baseline` records them in a baseline. The baseline also hides security issues, so look at the `Tainted*` issues first.
 
 The plugin adds the file extensions `.module`, `.inc`, `.install`, `.theme`, `.profile` and `.engine`. Remove them from `<fileExtensions>` if you have them there.
 
@@ -50,6 +58,8 @@ The plugin looks for Drupal in the directory of `psalm.xml`, in `web`, `docroot`
 
 `configDirectory` is where the site exports its configuration. The plugin reads the fields of entities there. Without the option it looks in `config/sync` and `config/default`.
 
+`vendor/bin/psalm --init` writes these options when Drupal or the exported configuration is at an unusual place.
+
 ## What it does
 
 ### Types
@@ -60,7 +70,7 @@ The plugin looks for Drupal in the directory of `psalm.xml`, in `web`, `docroot`
 - Reports [`DeprecatedService`](docs/issues/DeprecatedService.md) when these two calls ask for a service or an alias that `*.services.yml` marks as deprecated. See [all issues of the plugin](docs/issues/index.md).
 - Knows that `Url::toString()`, `generateFromRoute()` of the URL generator and `assemble()` of the unrouted URL assembler return a `string`, and a `GeneratedUrl` only if you ask for the metadata.
 - Allows translated text and other Drupal markup to be joined with strings using `.` and `.=`.
-- Knows that `id()` of an entity is not null once `isNew()` was false, and with Psalm 7.59 or newer, that `getKey()` and `getLinkTemplate()` of an entity type return a string after `hasKey()` and `hasLinkTemplate()`.
+- Knows that `id()` of an entity is not null once `isNew()` was false, and that `getKey()` and `getLinkTemplate()` of an entity type return a string after `hasKey()` and `hasLinkTemplate()`.
 - Reads the entity types and field types of core, contributed and custom modules:
 
 ```php

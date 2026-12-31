@@ -62,6 +62,7 @@ final class PlaceholderTaints implements
             => [2, [1 => 'translated_string'], true],
     ];
 
+    // @todo-by https://github.com/vimeo/psalm/issues/17706 move the text of the trait to a stub, if that takes no more memory
     /**
      * What the body of a method returns is what every call of it returns, so a clean text would hold the input of the
      * others. That is why the body of the trait returns no input, and afterExpressionAnalysis() gives each call its own

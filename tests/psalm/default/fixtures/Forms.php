@@ -8,6 +8,7 @@ use Drupal\Core\Form\ConfigFormBase;
 use Drupal\Core\Form\FormBase;
 use Drupal\Core\Form\FormStateInterface;
 use Drupal\Core\Render\Markup;
+use Symfony\Component\Routing\Attribute\Route;
 
 abstract class VisitorForm extends FormBase
 {
@@ -30,5 +31,78 @@ abstract class SettingsForm extends ConfigFormBase
     public function submitForm(array &$form, FormStateInterface $form_state): void
     {
         Markup::create((string) $form_state->getValue('name'));
+    }
+}
+
+/** Only administrators can open the forms that extend it */
+abstract class AdminBaseForm extends FormBase
+{
+    public function submitForm(array &$form, FormStateInterface $form_state): void
+    {
+        Markup::create((string) $form_state->getValue('name'));
+    }
+}
+
+abstract class AdminAddForm extends AdminBaseForm {}
+
+abstract class AdminEditForm extends AdminBaseForm {}
+
+/** Administrators open it as it is, but a form that extends it asks for no permission of administrators */
+abstract class SharedForm extends FormBase
+{
+    public function submitForm(array &$form, FormStateInterface $form_state): void
+    {
+        Markup::create((string) $form_state->getValue('name')); // error: TaintedHtml "Detected tainted HTML"
+    }
+}
+
+abstract class SharedEditorForm extends SharedForm {}
+
+/** The other form that extends it is GuestForm, which Psalm does not analyze */
+abstract class GuestBaseForm extends FormBase
+{
+    public function submitForm(array &$form, FormStateInterface $form_state): void
+    {
+        Markup::create((string) $form_state->getValue('name')); // error: TaintedHtml "Detected tainted HTML"
+    }
+}
+
+abstract class GuestAdminForm extends GuestBaseForm {}
+
+/** The form that extends it also has a route in an attribute, and the plugin does not read who can open that one */
+abstract class AttributeBaseForm extends FormBase
+{
+    public function submitForm(array &$form, FormStateInterface $form_state): void
+    {
+        Markup::create((string) $form_state->getValue('name')); // error: TaintedHtml "Detected tainted HTML"
+    }
+}
+
+#[Route(path: '/attribute', name: 'example.attribute_form', requirements: ['_permission' => 'use example'])]
+final class AttributeForm extends AttributeBaseForm
+{
+    public function getFormId(): string
+    {
+        return 'example_attribute';
+    }
+
+    public function buildForm(array $form, FormStateInterface $form_state): array
+    {
+        return $form;
+    }
+}
+
+/** Such a route changes nothing for AdminForm, which has its own */
+#[Route(path: '/admin/attribute', name: 'example.admin_attribute_form', requirements: ['_permission' => 'administer example'])]
+final class AdminAttributeForm extends AdminForm
+{
+    public function getFormId(): string
+    {
+        return 'example_admin_attribute';
+    }
+
+    public function buildForm(array $form, FormStateInterface $form_state): array
+    {
+        return $form;
     }
 }

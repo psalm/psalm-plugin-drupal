@@ -20,12 +20,61 @@ example.visitor_form:
     _form: '\Drupal\example\Form\VisitorForm'
   requirements:
     _permission: 'use example+administer example'
+# PHP does not care about the case of a class
+example.visitor_form.admin:
+  path: '/admin/visitor-form'
+  defaults:
+    _form: '\Drupal\example\Form\visitorForm'
+  requirements:
+    _permission: 'administer example'
 example.admin_form:
   path: '/admin/form'
   defaults:
     _form: '\Drupal\example\Form\AdminForm'
   requirements:
     _permission: 'use example,administer example'
+example.admin_add_form:
+  path: '/admin/form/add'
+  defaults:
+    _form: '\Drupal\example\Form\AdminAddForm'
+  requirements:
+    _permission: 'administer example'
+example.admin_edit_form:
+  path: '/admin/form/edit'
+  defaults:
+    _form: '\Drupal\example\Form\AdminEditForm'
+  requirements:
+    _permission: 'administer example'
+example.shared_form:
+  path: '/admin/shared'
+  defaults:
+    _form: '\Drupal\example\Form\SharedForm'
+  requirements:
+    _permission: 'administer example'
+example.shared_editor_form:
+  path: '/admin/shared/{example_type}'
+  defaults:
+    _form: 'example.shared_editor_form'
+  requirements:
+    _entity_access: 'example_type.update'
+example.guest_form:
+  path: '/guest'
+  defaults:
+    _form: '\Drupal\example\Form\GuestForm'
+  requirements:
+    _permission: 'use example'
+example.guest_admin_form:
+  path: '/admin/guest'
+  defaults:
+    _form: '\Drupal\example\Form\GuestAdminForm'
+  requirements:
+    _permission: 'administer example'
+example.attribute_form.admin:
+  path: '/admin/attribute/form'
+  defaults:
+    _form: '\Drupal\example\Form\AttributeForm'
+  requirements:
+    _permission: 'administer example'
 example.report:
   path: '/report/{name}/{item}'
   defaults:

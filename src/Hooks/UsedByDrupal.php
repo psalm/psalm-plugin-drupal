@@ -192,7 +192,7 @@ final class UsedByDrupal implements AfterCodebasePopulatedInterface
             if (
                 ($kind === 'Command' && $attribute_name === self::COMMAND)
                 || (($kind === 'Controller' || $kind === 'Form')
-                    && self::isInstanceOf($codebase, $attribute_name, self::ROUTE))
+                    && self::isRoute($codebase, $attribute))
             ) {
                 self::referenceCreation($codebase, $storage->name, $info);
             }
@@ -224,7 +224,7 @@ final class UsedByDrupal implements AfterCodebasePopulatedInterface
 
             // Core does not read the methods of a form
             foreach ($kind === 'Controller' ? $method->attributes : [] as $attribute) {
-                if (self::isInstanceOf($codebase, \strtolower($attribute->fq_class_name), self::ROUTE)) {
+                if (self::isRoute($codebase, $attribute)) {
                     self::referenceCreation($codebase, $storage->name, $info);
                     $codebase->methodExists($storage->name . '::' . $name, source_file_path: $info);
                 }
@@ -329,6 +329,11 @@ final class UsedByDrupal implements AfterCodebasePopulatedInterface
 
         // Without the comments between the docblock and the method
         return \preg_match(self::IN_DRUSH_ANNOTATION, \explode('*/', $text)[0]) === 1;
+    }
+
+    public static function isRoute(Codebase $codebase, AttributeStorage $attribute): bool
+    {
+        return self::isInstanceOf($codebase, \strtolower($attribute->fq_class_name), self::ROUTE);
     }
 
     /** Core reads #[Route] and #[Hook] with ReflectionAttribute::IS_INSTANCEOF, so a subclass counts too */

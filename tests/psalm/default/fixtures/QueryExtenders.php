@@ -19,7 +19,11 @@ function classNames(Connection $database, Request $request): void
     $pager->limit(50);
     $pager->leftJoin('users', 'u', "u.name = '$name'"); // error: TaintedSql "Detected tainted SQL"
     $pager->addJoin('LEFT', 'users', 'u', "u.name = '$name'"); // error: TaintedSql "Detected tainted SQL"
-    assertType('\Drupal\Core\Database\Query\TableSortExtender', $pager->extend(TableSortExtender::class));
+    $sorted = $pager->extend(TableSortExtender::class);
+    assertType('\Drupal\Core\Database\Query\TableSortExtender', $sorted);
+    // The outer extender forwards limit() to the pager
+    $sorted->limit(50);
+    $sorted->leftJoin('users', 'u', "u.name = '$name'"); // error: TaintedSql "Detected tainted SQL"
 }
 
 // Modules often pass the class as a string, which Psalm reports but the plugin still understands

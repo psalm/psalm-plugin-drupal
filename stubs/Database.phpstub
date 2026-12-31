@@ -135,6 +135,13 @@ interface SelectInterface extends ConditionInterface, AlterableInterface, Extend
     public function having($snippet, $args = []);
 }
 
+/**
+ * __call() forwards an unknown method to the wrapped query, such as limit() of an inner pager
+ *
+ * @psalm-no-seal-methods
+ */
+class SelectExtender implements SelectInterface {}
+
 // Without the constructor, Psalm reports the inherited properties as not set in the constructor of a subclass
 class Update extends Query implements ConditionInterface
 {

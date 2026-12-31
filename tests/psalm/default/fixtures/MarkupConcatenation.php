@@ -1,4 +1,6 @@
-<?php // Most Drupal modules do not declare strict types.
+<?php // Markup may be joined with strings, other objects and other places that expect a string are reported
+
+// No strict_types, as in most Drupal modules
 
 namespace Drupal\example\MarkupConcatenation;
 
@@ -83,4 +85,49 @@ function taints(Connection $database, Request $request): void
     $query = 'SELECT ';
     $query .= $markup;
     $database->query($query); // error: TaintedSql "Detected tainted SQL"
+}
+
+/**
+ * @template T of MarkupInterface|\SimpleXMLElement
+ * @param T&\Countable $x
+ */
+function intersectedUnionBound($x): string
+{
+    return 'a' . $x; // error: ImplicitToStringCast
+}
+
+/**
+ * @template T of string|MarkupInterface
+ * @param T $x
+ */
+function stringOrMarkupBound($x): string
+{
+    return 'a' . $x;
+}
+
+/**
+ * @template T of MarkupInterface|\Exception
+ * @param T $x
+ */
+function markupOrOtherBound($x): string
+{
+    return 'a' . $x; // error: ImplicitToStringCast
+}
+
+/**
+ * @template T of \Countable
+ * @param T&MarkupInterface $x
+ */
+function intersectedMarkup($x): string
+{
+    return 'a' . $x;
+}
+
+/**
+ * @template T of string
+ * @param T|TranslatableMarkup $x
+ */
+function stringTemplateOrMarkup($x): string
+{
+    return 'a' . $x;
 }

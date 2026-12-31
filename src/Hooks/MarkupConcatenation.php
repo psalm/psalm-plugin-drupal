@@ -18,6 +18,7 @@ use Psalm\StatementsSource;
 use Psalm\Type\Atomic\Scalar;
 use Psalm\Type\Atomic\TNamedObject;
 use Psalm\Type\Atomic\TNull;
+use Psalm\Type\Atomic\TTemplateParam;
 use Psalm\Type\Union;
 
 final class MarkupConcatenation implements
@@ -76,24 +77,32 @@ final class MarkupConcatenation implements
         }
     }
 
-    /** Psalm reports the whole union, not the class it converts. */
+    /** Whether every object in the type is markup: Psalm reports the whole union, not the class it converts. */
     private static function isMarkup(Codebase $codebase, Union $type): bool
     {
         $markup = self::$markup ??= new Union([new TNamedObject('Drupal\Component\Render\MarkupInterface')]);
-        $has_markup = false;
         foreach ($type->getAtomicTypes() as $atomic) {
             if ($atomic instanceof Scalar || $atomic instanceof TNull) {
                 continue;
             }
 
-            if (!$codebase->isTypeContainedByType(new Union([$atomic]), $markup)) {
+            // Psalm may call a template contained if only one type of its bound is, so each type is checked.
+            if ($atomic instanceof TTemplateParam) {
+                foreach ($atomic->extra_types as $extra_type) {
+                    if (self::isMarkup($codebase, new Union([$extra_type]))) {
+                        continue 2;
+                    }
+                }
+
+                if (!self::isMarkup($codebase, $atomic->as)) {
+                    return false;
+                }
+            } elseif (!$codebase->isTypeContainedByType(new Union([$atomic]), $markup)) {
                 return false;
             }
-
-            $has_markup = true;
         }
 
-        return $has_markup;
+        return true;
     }
 
     private static function key(string $file, int $start, int $end): string

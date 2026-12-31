@@ -18,28 +18,17 @@ jobs:
     name: Check PR title
     runs-on: ubuntu-latest
     timeout-minutes: 3
-    permissions:
-      pull-requests: read # read the current title
     steps:
-      - uses: amannn/action-semantic-pull-request@b0fd9c20aede61f407aa35cbbc880859a51ceac5 # v6.1.5
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-        with:
+      # The title comes from the event, not from the API: a required check must not fail when the rate limit of the
+      # repository is used up. An edited title starts a new run.
+      - env:
+          TITLE: ${{ github.event.pull_request.title }}
+          LC_ALL: C
+        run: |
           # Keep in sync with .github/release-drafter.yml.
-          types: |
-            feat
-            fix
-            perf
-            refactor
-            test
-            docs
-            build
-            ci
-            chore
-            revert
-          # No uppercase first letter, no issue number, no final period.
-          subjectPattern: ^(?![A-Z])(?!.*#\d).*[^.]$
-          subjectPatternError: |
-            The subject "{subject}" of the title "{title}" must not start with an uppercase letter,
-            end with a period or contain an issue number.
-            Example: fix(properties): know the properties set after the constructor
+          types='feat|fix|perf|refactor|test|docs|build|ci|chore|revert'
+          if [[ ! $TITLE =~ ^($types)(\([^()]+\))?!?:\ [^A-Z\ ] || $TITLE == *. || $TITLE =~ \#[0-9] ]]; then
+            echo '::error::The title must be a Conventional Commits header. The subject must not start with an uppercase letter, end with a period or contain an issue number. Example: fix(properties): know the properties set after the constructor'
+            echo "Types: $types"
+            exit 1
+          fi

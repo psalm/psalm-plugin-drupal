@@ -37,3 +37,7 @@ jobs:
 
       # The same command as on your machine. Another CI service needs only these two lines.
       - run: composer ${{ matrix.command }}
+
+      # Shepherd draws its history from the commits of one branch, so only master sends, from one row of the matrix.
+      - run: composer analyze -- --shepherd
+        if: github.event_name == 'push' && github.ref == 'refs/heads/master' && matrix.php == '8.6'

@@ -34,6 +34,7 @@ final class Plugin implements
         Hooks\QueryExtenders::class,
         Hooks\RouteParameterTaints::class,
         Hooks\FormValueTaints::class,
+        Hooks\UrlTaints::class,
         Hooks\RenderArraySinks::class,
         Hooks\CallbackReferences::class,
         Hooks\UsedByDrupal::class,

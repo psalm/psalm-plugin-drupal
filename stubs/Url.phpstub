@@ -7,11 +7,75 @@ use Drupal\Core\Security\TrustedCallbackInterface;
 class Url implements TrustedCallbackInterface
 {
     /**
+     * Hooks\UrlTaints adds the flow from the URI: it depends on its scheme.
+     *
+     * @param string $uri
+     * @param array $options
+     * @return static
+     *
+     * @throws \InvalidArgumentException
+     *
+     * @psalm-taint-specialize
+     */
+    public static function fromUri($uri, $options = []) {}
+
+    /**
+     * @param bool $absolute
+     * @return $this
+     *
+     * @psalm-taint-specialize
+     * @psalm-flow ($this) -> return
+     */
+    public function setAbsolute($absolute = true) {}
+
+    /**
+     * @param array $options
+     * @return $this
+     *
+     * @psalm-taint-specialize
+     * @psalm-flow ($this) -> return
+     */
+    public function setOptions($options) {}
+
+    /**
+     * @param string $name
+     * @param mixed $value
+     * @return $this
+     *
+     * @psalm-taint-specialize
+     * @psalm-flow ($this) -> return
+     */
+    public function setOption($name, $value) {}
+
+    /**
+     * @param array $options
+     * @return $this
+     *
+     * @psalm-taint-specialize
+     * @psalm-flow ($this) -> return
+     */
+    public function mergeOptions($options) {}
+
+    /**
      * @template TCollectMetadata as bool
      * @param TCollectMetadata $collect_bubbleable_metadata
      * @return (TCollectMetadata is true ? GeneratedUrl : string)
+     *
+     * @psalm-taint-specialize
+     * @psalm-flow ($this) -> return
      */
     public function toString($collect_bubbleable_metadata = false) {}
+}
+
+class GeneratedUrl extends \Drupal\Core\Render\BubbleableMetadata
+{
+    /**
+     * @return string
+     *
+     * @psalm-taint-specialize
+     * @psalm-flow ($this) -> return
+     */
+    public function getGeneratedUrl() {}
 }
 
 namespace Drupal\Core\Routing;
@@ -48,6 +112,18 @@ interface UnroutedUrlAssemblerInterface
      * @return (TCollectMetadata is true ? GeneratedUrl : string)
      *
      * @throws \InvalidArgumentException
+     *
+     * @psalm-taint-specialize
      */
     public function assemble($uri, array $options = [], $collect_bubbleable_metadata = false);
+}
+
+class UnroutedUrlAssembler implements UnroutedUrlAssemblerInterface
+{
+    /**
+     * {@inheritdoc}
+     *
+     * @psalm-taint-specialize
+     */
+    public function assemble($uri, array $options = [], $collect_bubbleable_metadata = false) {}
 }

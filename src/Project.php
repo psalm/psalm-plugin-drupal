@@ -32,15 +32,6 @@ final class Project
         'Tests' => true,
     ];
 
-    /** The keys of a service that hold references, as YamlFileLoader of Drupal reads them */
-    private const WITH_REFERENCES = [
-        'arguments' => true,
-        'calls' => true,
-        'configurator' => true,
-        'factory' => true,
-        'properties' => true,
-    ];
-
     /** @var array<string, string>|null service id => class */
     private ?array $services = null;
 
@@ -228,9 +219,14 @@ final class Project
     {
         // The parser gives no positions, so each reference carries its offset: `@foo` at offset 12 is parsed as
         // `@12~foo`. `factory: foo:create` has no `@`.
+        $offsets = [];
         $marked = \preg_replace_callback(
-            '/@|\bfactory:\s*[\'"]?\K(?=[\w.\\\\-]+:\w)/',
-            static fn(array $match): string => $match[0][0] . $match[0][1] . '~',
+            '/@|\bfactory[\'"]?\s*:\s*[\'"]?\K(?=[\w.\\\\-]+:\w)/',
+            static function (array $match) use (&$offsets): string {
+                $offsets[$match[0][1]] = true;
+
+                return $match[0][0] . $match[0][1] . '~';
+            },
             $text,
             flags: \PREG_OFFSET_CAPTURE,
         );
@@ -238,17 +234,31 @@ final class Project
         $references = [];
         $services = self::getArray(self::parseYaml((string) $marked), 'services') ?? [];
         foreach (\array_filter($services, \is_array(...)) as $definition) {
-            if (isset($definition['deprecated'])) {
+            // Drupal reads nothing else of an alias
+            if (isset($definition['alias']) || isset($definition['deprecated'])) {
                 continue;
             }
 
-            $references += self::findReferences(\array_intersect_key($definition, self::WITH_REFERENCES));
+            // As YamlFileLoader of Drupal resolves them: not the names of methods
+            $references += self::findReferences([
+                $definition['arguments'] ?? null,
+                $definition['properties'] ?? null,
+                self::getArray($definition, 'factory')[0] ?? null,
+                self::getArray($definition, 'configurator')[0] ?? null,
+            ]);
+            foreach (\array_filter(self::getArray($definition, 'calls') ?? [], \is_array(...)) as $call) {
+                $references += self::findReferences(
+                    isset($call['method']) ? $call['arguments'] ?? null : $call[1] ?? null,
+                );
+            }
+
             if (\preg_match('/^(\d+)~([^:]+):[^:]+$/D', self::getString($definition, 'factory') ?? '', $match) === 1) {
                 $references[(int) $match[1]] = $match[2];
             }
         }
 
-        return $references;
+        // A string of the YAML file can look like a marked one
+        return \array_intersect_key($references, $offsets);
     }
 
     /**

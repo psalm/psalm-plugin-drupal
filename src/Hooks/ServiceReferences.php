@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace Psalm\DrupalPlugin\Hooks;
 
 use Psalm\CodeLocation\Raw;
+use Psalm\Config;
 use Psalm\DrupalPlugin\Issues\DeprecatedService;
+use Psalm\DrupalPlugin\Plugin;
 use Psalm\DrupalPlugin\Project;
 use Psalm\IssueBuffer;
 use Psalm\Plugin\EventHandler\AfterCodebasePopulatedInterface;
@@ -33,8 +35,9 @@ final class ServiceReferences implements AfterCodebasePopulatedInterface
         }
 
         foreach (self::$project?->getServiceFiles() ?? [] as $file) {
-            // The project may only be the src directory of a module
-            if (!$codebase->config->isInProjectDirs(\dirname($file) . '/src/')) {
+            // Psalm compares paths as they are, and on Windows these have `\` except before the file name
+            $file = \str_replace('/', \DIRECTORY_SEPARATOR, $file);
+            if (!self::isAnalyzed($codebase->config, $file)) {
                 continue;
             }
 
@@ -53,5 +56,20 @@ final class ServiceReferences implements AfterCodebasePopulatedInterface
                 ));
             }
         }
+    }
+
+    /**
+     * Whether the project has code of the module of a *.services.yml file. It may list the src directory alone, or a
+     * file such as `<name>.module` of a module without src.
+     */
+    private static function isAnalyzed(Config $config, string $file): bool
+    {
+        $directory = \dirname($file) . \DIRECTORY_SEPARATOR;
+        $paths = [$file, $directory . 'src' . \DIRECTORY_SEPARATOR];
+        foreach (Plugin::FILE_EXTENSIONS as $extension) {
+            $paths[] = $directory . \basename($file, 'services.yml') . $extension;
+        }
+
+        return \array_filter($paths, $config->isInProjectDirs(...)) !== [];
     }
 }

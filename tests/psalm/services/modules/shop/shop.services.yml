@@ -32,3 +32,14 @@ services:
   shop.class_factory:
     class: Drupal\shop\Cart
     factory: Drupal\shop\Cart:create # <?php // error: DeprecatedService ?>
+  shop.quoted_factory:
+    'factory' : 'shop.old:create' # <?php // error: DeprecatedService ?>
+  # Drupal does not resolve any of the references below
+  shop.silent:
+    calls: [[add, [], '@shop.old'], { method: add, note: '@shop.old' }]
+    factory: [shop.new, '@shop.old']
+    configurator: [shop.new, '@shop.old']
+  shop.silent_alias: { alias: shop.new, arguments: ['@shop.old'] }
+  shop.silent_strings: { factory: '@shop.old', configurator: '@shop.old' }
+  # Not the offset that the plugin puts into a reference
+  shop.silent_offset: { factory: '1~shop.old:create' }

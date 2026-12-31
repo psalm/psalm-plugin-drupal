@@ -16,6 +16,8 @@
         <!-- Only so that Psalm reads the `error:` comments in it. A project does not need this, see `stock`. -->
         <file name="modules/shop/shop.services.yml"/>
         <directory name="modules/stock/src"/>
+        <!-- A module without src -->
+        <file name="modules/depot/depot.module"/>
         <ignoreFiles>
             <directory name="../../../vendor"/>
         </ignoreFiles>
@@ -25,6 +27,9 @@
             <!-- Fails as UnusedIssueHandlerSuppression if the plugin reports nothing there -->
             <errorLevel type="suppress">
                 <file name="modules/stock/stock.services.yml"/>
+            </errorLevel>
+            <errorLevel type="suppress">
+                <file name="modules/depot/depot.services.yml"/>
             </errorLevel>
         </PluginIssue>
     </issueHandlers>

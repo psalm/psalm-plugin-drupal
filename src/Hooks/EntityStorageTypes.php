@@ -106,6 +106,13 @@ final class EntityStorageTypes implements MethodReturnTypeProviderInterface
             return null;
         }
 
+        // Its queries return the keys of an array, in which PHP turns a numeric id into an int
+        $key_value = 'Drupal\Core\Entity\KeyValueStore\KeyValueEntityStorage';
+        $storage = $event->getCalledFqClasslikeName() ?? $event->getFqClasslikeName();
+        if ($storage === $key_value || $codebase->classExtends($storage, $key_value)) {
+            return null;
+        }
+
         $class = null;
 
         return $codebase->getMethodReturnType(

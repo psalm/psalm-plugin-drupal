@@ -139,6 +139,17 @@ function marked(QueryInterface&Marker $query): void
     assertType('int', $query->execute());
 }
 
+interface CanCopy
+{
+    public function copy(): QueryInterface;
+}
+
+function copied(QueryInterface&CanCopy $query): void
+{
+    $query->copy()->count();
+    assertType('array<array-key, mixed>|int', $query->execute());
+}
+
 /** @template T */
 final class Box
 {

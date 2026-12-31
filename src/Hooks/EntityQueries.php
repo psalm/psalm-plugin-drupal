@@ -8,6 +8,7 @@ use PhpParser\Node\Expr;
 use PhpParser\Node\Identifier;
 use PhpParser\Node\MatchArm;
 use PhpParser\NodeFinder;
+use Psalm\Codebase;
 use Psalm\Context;
 use Psalm\NodeTypeProvider;
 use Psalm\Plugin\EventHandler\AfterExpressionAnalysisInterface;
@@ -39,7 +40,12 @@ final class EntityQueries implements
 {
     private const AGGREGATE = 'Drupal\Core\Entity\Query\QueryAggregateInterface';
     private const QUERIES = ['Drupal\Core\Entity\Query\QueryInterface', self::AGGREGATE];
-    private const ARRAY_ITEM = 'drupal_array_item';
+
+    /** Attribute of an expression whose value gets another holder */
+    private const SHARED = 'drupal_shared';
+
+    /** Attribute of a call that returns the query it is called on, if it returns a query */
+    private const BUILDER = 'drupal_builder';
 
     #[\Override]
     public static function getClassLikeNames(): array
@@ -65,7 +71,8 @@ final class EntityQueries implements
     }
 
     /**
-     * The body of a closure may run after a later count(), and `foreach` over an array gives its queries to a variable
+     * The body of a closure may run after a later count(), and so may the method of `$query->execute(...)`. `foreach`
+     * over an array gives its queries to a variable.
      */
     #[\Override]
     public static function beforeExpressionAnalysis(BeforeExpressionAnalysisEvent $event): ?bool
@@ -81,7 +88,11 @@ final class EntityQueries implements
         }
 
         foreach ($expr instanceof Expr\Array_ ? $expr->items : [] as $item) {
-            $item->value->setAttribute(self::ARRAY_ITEM, true);
+            $item->value->setAttribute(self::SHARED, true);
+        }
+
+        if ($expr instanceof Expr\MethodCall && $expr->isFirstClassCallable()) {
+            $expr->var->setAttribute(self::SHARED, true);
         }
 
         return null;
@@ -93,15 +104,8 @@ final class EntityQueries implements
         $expr = $event->getExpr();
         $context = $event->getContext();
         $types = $event->getStatementsSource()->getNodeTypeProvider();
-        if ($expr->hasAttribute(self::ARRAY_ITEM)) {
-            $item = $types->getType($expr);
-            if ($item !== null && self::isCertain($item)) {
-                $types->setType($expr, self::toShared($item));
-            }
-        }
-
         if ($expr instanceof Expr\CallLike) {
-            self::call($expr, $types, $context);
+            self::call($expr, $types, $event->getCodebase(), $context);
         } elseif ($expr instanceof Expr\Array_) {
             // Not with the item: in `[$query, $query->execute()]`, nobody else has the query yet
             foreach ($expr->items as $item) {
@@ -117,18 +121,32 @@ final class EntityQueries implements
             self::share(self::getVariables($expr->value), $expr, $context);
         }
 
+        if ($expr->hasAttribute(self::SHARED)) {
+            $type = $types->getType($expr);
+            if ($type !== null && self::isCertain($type)) {
+                $types->setType($expr, self::toShared($type));
+            }
+        }
+
         return null;
     }
 
-    private static function call(Expr\CallLike $call, NodeTypeProvider $types, Context $context): void
+    private static function call(Expr\CallLike $call, NodeTypeProvider $types, Codebase $codebase, Context $context): void
     {
         $is_builder = false;
+        $takes_query = false;
         if (($call instanceof Expr\MethodCall || $call instanceof Expr\NullsafeMethodCall)
             && self::getQueries($types->getType($call->var)) !== []
         ) {
-            $is_builder = true;
-            self::followCount($call, $types, $context);
-            if (!$call->name instanceof Identifier || $call->isFirstClassCallable()) {
+            // The interface of aggregate queries has the methods of both
+            $is_builder = $call->name instanceof Identifier
+                && !$call->isFirstClassCallable()
+                && $codebase->getDeclaringMethodId(self::AGGREGATE . '::' . $call->name->toLowerString()) !== null;
+            if ($is_builder) {
+                $call->setAttribute(self::BUILDER, true);
+                self::followCount($call, $types, $context);
+            } else {
+                $takes_query = true;
                 self::share(self::getVariables($call->var), $call, $context);
             }
         }
@@ -137,7 +155,6 @@ final class EntityQueries implements
             return;
         }
 
-        $takes_query = false;
         foreach ($call->getArgs() as $argument) {
             $takes_query = $takes_query || self::isCertain($types->getType($argument->value));
         }
@@ -152,9 +169,16 @@ final class EntityQueries implements
             }
         }
 
-        $result = $is_builder ? null : $types->getType($call);
+        // Psalm reads the type of the query before the arguments, which may count it or share it
+        $is_shared = false;
+        foreach ($is_builder ? self::getVariables($call) : [] as $id) {
+            $type = $context->vars_in_scope[$id] ?? null;
+            $is_shared = $is_shared || self::getQueries($type) !== [] && !self::isCertain($type);
+        }
+
+        $result = $is_builder && !$is_shared ? null : $types->getType($call);
         // A function may keep the queries that it returns in an array, and it may return the one that it got
-        if ($result !== null && ($takes_query || $result->hasArray())) {
+        if ($result !== null && ($is_shared || $takes_query || $result->hasArray())) {
             $shared = self::toShared($result);
             // getType() resolves the type variables of Psalm (`new Box($query)`), and setType() makes that final
             if ($shared !== $result) {
@@ -206,7 +230,7 @@ final class EntityQueries implements
             $start = $start->var;
         }
 
-        foreach (self::getVariables($start) as $id) {
+        foreach (self::getVariables($call->var) as $id) {
             $type = $context->vars_in_scope[$id] ?? null;
             $queries = self::getQueries($type);
             if ($type === null || $queries === []) {
@@ -296,14 +320,19 @@ final class EntityQueries implements
      */
     private static function getVariables(Expr $expr): array
     {
-        if ($expr instanceof Expr\PropertyFetch && $expr->var instanceof Expr\Variable && $expr->name instanceof Identifier) {
+        if ($expr instanceof Expr\PropertyFetch
+            && ($expr->var instanceof Expr\Variable || $expr->var instanceof Expr\PropertyFetch)
+            && $expr->name instanceof Identifier
+        ) {
             $property = '->' . $expr->name->name;
 
             return \array_map(static fn(string $id): string => $id . $property, self::getVariables($expr->var));
         }
 
         $expressions = match (true) {
-            $expr instanceof Expr\MethodCall, $expr instanceof Expr\NullsafeMethodCall => [$expr->var],
+            $expr instanceof Expr\MethodCall, $expr instanceof Expr\NullsafeMethodCall => $expr->hasAttribute(self::BUILDER)
+                ? [$expr->var]
+                : [],
             $expr instanceof Expr\Assign => [$expr->var, $expr->expr],
             $expr instanceof Expr\Ternary => [$expr->if ?? $expr->cond, $expr->else],
             $expr instanceof Expr\BinaryOp\Coalesce => [$expr->left, $expr->right],

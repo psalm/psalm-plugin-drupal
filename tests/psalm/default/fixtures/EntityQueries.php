@@ -6,6 +6,7 @@ namespace EntityQueries;
 
 use Drupal\Core\Entity\EntityStorageInterface;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
+use Drupal\Core\Entity\KeyValueStore\KeyValueContentEntityStorage;
 use Drupal\Core\Entity\Query\QueryAggregateInterface;
 use Drupal\Core\Entity\Query\QueryInterface;
 use Drupal\Core\Entity\Sql\SqlContentEntityStorage;
@@ -33,13 +34,16 @@ function arguments(): void
     \Drupal::entityQueryAggregate('node', 1); // error: InvalidArgument "Argument 2"
 }
 
-function storages(EntityStorageInterface $any, NodeStorage $nodes, EntityTypeManagerInterface $manager): void
+function storages(EntityStorageInterface $any, NodeStorage $nodes, KeyValueContentEntityStorage $key_value, EntityTypeManagerInterface $manager): void
 {
     $query = $any->getQuery()->accessCheck(TRUE);
     assertType('array<int|string, string>', $query->execute());
     assertType('list<array<string, null|string>>', $any->getAggregateQuery()->groupBy('type')->execute());
     assertType('array<int|string, string>', $nodes->getQuery()->execute());
     assertType('int', $manager->getStorage('example')->getQuery()->count()->execute());
+
+    // Its ids are the keys of an array
+    assertType('array<array-key, mixed>|int', $key_value->getQuery()->execute());
 
     // This storage overrides getQuery()
     assertType('array<array-key, mixed>|int', $manager->getStorage('example_own')->getQuery()->execute());
@@ -302,7 +306,7 @@ function calls(array $types): void
 
 final class Holder
 {
-    private ?QueryInterface $query = null;
+    public ?QueryInterface $query = null;
 
     public function hold(): void
     {
@@ -324,4 +328,34 @@ final class Holder
         $this->query->accessCheck(TRUE)->count();
         assertType('int', $this->query->execute());
     }
+
+    public static function nested(NestedHolder $nested): void
+    {
+        $nested->holder->query?->accessCheck(TRUE)->count();
+        assertType('int|null', $nested->holder->query?->execute());
+    }
+}
+
+final class NestedHolder
+{
+    public function __construct(public Holder $holder) {}
+}
+
+/** An argument may count the query, or give it to somebody who does */
+function builders(): void
+{
+    $query = \Drupal::entityQuery('node');
+    assertType('array<int|string, string>|int', $query->range(0, $query->count()->execute())->execute());
+
+    $query = \Drupal::entityQuery('node');
+    $query = $query->range(0, countQuery($query) ? 1 : 2);
+    assertType('array<int|string, string>|int', $query->execute());
+}
+
+function callables(): void
+{
+    $query = \Drupal::entityQuery('node');
+    $run = $query->execute(...);
+    $query->count();
+    assertType('array<int|string, string>|int', $run());
 }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Drupal\example\Controller {
     use Drupal\example\Routing\AdminRoute;
+    use Drupal\example\Shared\ReportActions;
     use Symfony\Component\Console\Attribute\AsCommand;
     use Symfony\Component\Routing\Attribute\Route;
 
@@ -43,6 +44,18 @@ namespace Drupal\example\Controller {
         }
     }
 
+    #[Route('/reports')]
+    final class ReportController
+    {
+        use ReportActions {
+            download as export;
+        }
+
+        public function noRoute(): void // error: PossiblyUnusedMethod "ReportController::noRoute"
+        {
+        }
+    }
+
     final class ForgottenController // error: UnusedClass "ForgottenController is never used"
     {
     }
@@ -50,6 +63,27 @@ namespace Drupal\example\Controller {
     #[AsCommand(name: 'example:misplaced')]
     final class MisplacedCommand // error: UnusedClass "MisplacedCommand is never used"
     {
+    }
+}
+
+namespace Drupal\example\Shared {
+    use Symfony\Component\Routing\Attribute\Route;
+
+    trait ReportActions
+    {
+        #[Route(path: '/list', name: 'example.reports')]
+        public function list(): void
+        {
+        }
+
+        #[Route(path: '/download', name: 'example.reports.download')]
+        public function download(): void
+        {
+        }
+
+        public function forgotten(): void // error: PossiblyUnusedMethod "ReportController::forgotten"
+        {
+        }
     }
 }
 

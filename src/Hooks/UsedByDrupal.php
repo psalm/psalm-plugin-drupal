@@ -110,9 +110,10 @@ final class UsedByDrupal implements AfterCodebasePopulatedInterface
             }
         }
 
-        $is_subscriber = isset($storage->class_implements[self::SUBSCRIBER]);
-        foreach ($storage->methods as $name => $method) {
-            foreach ($method->attributes as $attribute) {
+        // With the methods of traits and parents, which core also finds on the class
+        foreach ($storage->declaring_method_ids as $name => $method_id) {
+            $declaring_storage = $codebase->classlike_storage_provider->get($method_id->fq_class_name);
+            foreach ($declaring_storage->methods[$method_id->method_name]->attributes ?? [] as $attribute) {
                 $attribute_name = \strtolower($attribute->fq_class_name);
                 // Core does not read the methods of a form
                 $is_route = $kind === 'Controller' && self::isInstanceOf($codebase, $attribute_name, self::ROUTE);
@@ -124,7 +125,10 @@ final class UsedByDrupal implements AfterCodebasePopulatedInterface
                     $codebase->methodExists($storage->name . '::' . $name, source_file_path: $info);
                 }
             }
+        }
 
+        $is_subscriber = isset($storage->class_implements[self::SUBSCRIBER]);
+        foreach ($storage->methods as $name => $method) {
             // getSubscribedEvents() names the methods, so they are used if it is
             if ($is_subscriber && $method->visibility === 1 && $name !== 'getsubscribedevents') {
                 $context = new Context();

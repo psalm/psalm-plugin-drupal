@@ -658,8 +658,11 @@ final class Project
             $visited[$current] = true;
             $directories = [];
             foreach (self::readDirectory($current) as $name) {
-                // As Drupal does: a `config` directly in `modules` is not one of configuration, but core's config module
-                if (\in_array($name, self::SKIPPED, true) && !($name === 'config' && \basename($installed) === 'modules')) {
+                // As Drupal does: a `config` directly in `modules` is not one of configuration, but core's config module.
+                // Behind a link, only one of the two paths may have the name `modules`.
+                if (\in_array($name, self::SKIPPED, true)
+                    && !($name === 'config' && (\basename($installed) === 'modules' || \basename($current) === 'modules'))
+                ) {
                     continue;
                 }
 

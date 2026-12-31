@@ -11,6 +11,7 @@ use Psalm\Plugin\EventHandler\AfterCodebasePopulatedInterface;
 use Psalm\Plugin\EventHandler\Event\AfterCodebasePopulatedEvent;
 use Psalm\Storage\AttributeStorage;
 use Psalm\Storage\ClassLikeStorage;
+use Psalm\Type\Atomic\TKeyedArray;
 
 /**
  * Tells the detection of unused code what Drupal calls: what the YAML files of a module name, the plugins that Drupal
@@ -41,6 +42,20 @@ final class UsedByDrupal implements AfterCodebasePopulatedInterface
     private const SUBSCRIBER = 'symfony\component\eventdispatcher\eventsubscriberinterface';
     private const SERVICE_MODIFIER = 'drupal\core\dependencyinjection\servicemodifierinterface';
     private const SERVICE_PROVIDER = 'drupal\core\dependencyinjection\serviceproviderinterface';
+
+    /**
+     * The base classes whose properties Drupal reads by name, with the widest visibility that counts: 1 public,
+     * 2 protected. Only get() of an attribute reads the protected properties of an object.
+     */
+    private const READ_BY_NAME = [
+        'drupal\component\annotation\plugin' => 1,
+        'drupal\component\plugin\attribute\plugin' => 2,
+        'symfony\component\validator\constraint' => 1,
+    ];
+    private const CONFIG_ENTITY = 'drupal\core\config\entity\configentitybase';
+    private const CONFIG_EXPORT = '/\bconfig_export\s*=\s*\{([^}]*)/';
+    /** `"property"` or `"property" = "name in the configuration"` */
+    private const EXPORTED = '/"(\w+)"(?:\s*[=:]\s*"\w*")?/';
 
     private static ?Project $project = null;
 
@@ -134,6 +149,8 @@ final class UsedByDrupal implements AfterCodebasePopulatedInterface
             }
         }
 
+        self::referenceProperties($codebase, $storage, $file, $info);
+
         $is_subscriber = isset($storage->class_implements[self::SUBSCRIBER]);
         foreach ($storage->methods as $name => $method) {
             // getSubscribedEvents() names the methods, so they are used if it is
@@ -143,6 +160,63 @@ final class UsedByDrupal implements AfterCodebasePopulatedInterface
                 $codebase->addReferenceToFunctionLike(\strtolower($storage->name) . '::' . $name, null, $context);
             }
         }
+    }
+
+    private static function referenceProperties(
+        Codebase $codebase,
+        ClassLikeStorage $storage,
+        string $file,
+        string $info,
+    ): void {
+        $read = \max([0, ...\array_values(\array_intersect_key(self::READ_BY_NAME, $storage->parent_classes))]);
+        $exported = isset($storage->parent_classes[self::CONFIG_ENTITY])
+            ? self::getExportedProperties($codebase, $storage, $file)
+            : [];
+
+        // With the properties of parents: a base class of the module can declare what an entity type exports
+        foreach ($storage->declaring_property_ids as $name => $class) {
+            $property = $codebase->classlike_storage_provider->get($class)->properties[$name] ?? null;
+            // get() of a configuration entity reads public and protected properties
+            $widest = isset($exported[$name]) ? 2 : $read;
+            if ($property !== null && !$property->is_static && $property->visibility <= $widest) {
+                $codebase->addReferenceToProperty(\strtolower($class), $name, true, file_path: $info);
+            }
+        }
+    }
+
+    /**
+     * The properties that `config_export` of an entity type names, as keys.
+     *
+     * @return array<true>
+     */
+    private static function getExportedProperties(Codebase $codebase, ClassLikeStorage $storage, string $file): array
+    {
+        $exported = [];
+        foreach ($storage->attributes as $attribute) {
+            foreach ($attribute->args as $argument) {
+                if ($argument->name !== 'config_export') {
+                    continue;
+                }
+
+                // A constant expression has one type
+                $array = $codebase->getAttributeArgType($argument)->getSingleAtomic();
+                foreach ($array instanceof TKeyedArray ? $array->properties : [] as $key => $value) {
+                    if (\is_string($key)) {
+                        $exported[$key] = true;
+                    } elseif ($value->isSingleStringLiteral()) {
+                        $exported[$value->getSingleStringLiteral()->value] = true;
+                    }
+                }
+
+                return $exported;
+            }
+        }
+
+        // The annotation syntax
+        \preg_match(self::CONFIG_EXPORT, (string) \file_get_contents($file), $export);
+        \preg_match_all(self::EXPORTED, $export[1] ?? '', $matches);
+
+        return \array_fill_keys($matches[1], true);
     }
 
     /** Core reads #[Route] and #[Hook] with ReflectionAttribute::IS_INSTANCEOF, so a subclass counts too */

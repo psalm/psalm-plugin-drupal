@@ -6,7 +6,7 @@
 
 <h1 align="center">Drupal plugin for Psalm</h1>
 
-This plugin teaches [Psalm](https://psalm.dev) how Drupal 11 works, so that Psalm finds more real problems in your modules and themes and reports fewer false positives:
+This plugin teaches [Psalm](https://psalm.dev) how Drupal 11.3 or newer and Drupal 12 work, so that Psalm finds more real problems in your modules and themes and reports fewer false positives:
 
 - **Type errors** in code that uses services, entities, fields and other Drupal APIs
 - **Security vulnerabilities**, such as SQL injection and cross-site scripting, by following user input through the code (taint analysis)
@@ -95,11 +95,13 @@ These count as used:
 
 - classes and methods that a YAML file of a module names
 - plugins, entities, render elements and Drush commands, by their namespace
-- methods with `#[Hook]`, and those of event subscribers
+- routes and console commands, by their attribute
+- hooks with `#[Hook]`, on a class or a method, and the methods of event subscribers
 - callbacks such as `'::submitForm'` and `[static::class, 'process']`
 
 ## Limitations
 
+- The release packages of Drupal 12 contain no tests, so Psalm does not know base classes such as `KernelTestBase`. It does if Composer installs core from source: run `composer config preferred-install.drupal/core source`, then `composer reinstall drupal/core`. See [the change record](https://www.drupal.org/node/3618953).
 - Fields that a module adds in `hook_entity_base_field_info()` are `mixed`, and so is every other unknown property of an entity. A misspelled field is not reported.
 - `hook_entity_type_alter()` and service providers can replace a class. The plugin gives the class of the definition.
 - Stored XSS is not found, because stored content is no input.

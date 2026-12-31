@@ -7,13 +7,14 @@
     "php": "^8.3",
     "ext-simplexml": "*",
     "composer-runtime-api": "^2.2",
+    "composer/semver": "^3.0",
     "nikic/php-parser": "^5.0",
     "psalm/psalm-plugin-api": "^0.5.9",
     "symfony/yaml": "^6.4 || ^7.0 || ^8.0",
     "vimeo/psalm": "^7.54"
   },
   "require-dev": {
-    "drupal/core": "^11.0",
+    "drupal/core": "^11.3 || ^12.0",
     "friendsofphp/php-cs-fixer": "^3.94",
     "psalm/tester": "^0.2"
   },

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Psalm\DrupalPlugin;
 
 use Override;
+use Psalm\DrupalPlugin\Entity\EntityTypes;
 use Psalm\Internal\Analyzer\FileAnalyzer;
 use Psalm\Internal\Scanner\FileScanner;
 use Psalm\Plugin\FileExtensionsInterface;
@@ -16,6 +17,7 @@ use Psalm\PluginRegistrationSocket;
 use SimpleXMLElement;
 
 use function array_combine;
+use function array_values;
 use function class_exists;
 
 /**
@@ -31,6 +33,9 @@ final class Plugin implements PluginEntryPointInterface, PluginFileExtensionsInt
         Hooks\RenderArraySinks::class,
         Hooks\CallbackReferences::class,
         Hooks\UsedByDrupal::class,
+        Hooks\EntityStorageTypes::class,
+        Hooks\EntityFieldTypes::class,
+        Hooks\MagicFieldIssues::class,
     ];
 
     /** The extensions of PHP files in Drupal, besides .php */
@@ -40,22 +45,32 @@ final class Plugin implements PluginEntryPointInterface, PluginFileExtensionsInt
     public function __invoke(PluginRegistrationSocket $registration, ?SimpleXMLElement $config = null): void
     {
         $root = (string) ($config->drupalRoot ?? '');
-        $project = Project::find($registration->config->base_dir, $root === '' ? null : $root);
+        $directory = (string) ($config->configDirectory ?? '');
+        $project = Project::find(
+            $registration->config->base_dir,
+            $root === '' ? null : $root,
+            $directory === '' ? null : $directory,
+        );
 
         foreach (Project::glob(__DIR__ . '/../stubs/*.phpstub') as $stub) {
             $registration->addStubFile($stub);
         }
 
-        foreach (self::HANDLERS as $handler) {
-            class_exists($handler); // Psalm only registers a class that is already loaded
-            $registration->registerHooksFromClass($handler);
-        }
+        $entity_types = EntityTypes::read($project);
 
+        // Before the registration, which asks some handlers for the classes of the project
         Hooks\ClassFileLocator::configure($project);
         Hooks\ServiceReturnTypeProvider::configure($project);
         Hooks\RouteParameterTaints::configure($project);
         Hooks\FormValueTaints::configure($project);
         Hooks\UsedByDrupal::configure($project);
+        Hooks\EntityStorageTypes::configure($entity_types);
+        Hooks\EntityFieldTypes::configure($entity_types, $registration->codebase);
+
+        foreach (self::HANDLERS as $handler) {
+            class_exists($handler); // Psalm only registers a class that is already loaded
+            $registration->registerHooksFromClass($handler);
+        }
 
         // Drupal includes these files itself, so their functions and constants are known everywhere
         $codebase = $registration->codebase;
@@ -64,7 +79,7 @@ final class Plugin implements PluginEntryPointInterface, PluginFileExtensionsInt
         $files = $project->getProceduralFiles();
         $codebase->scanner->addFilesToShallowScan(array_combine($files, $files));
 
-        foreach ($project->getServices() as $class) {
+        foreach ([...array_values($project->getServices()), ...$entity_types->getClasses()] as $class) {
             $codebase->queueClassLikeForScanning($class, false, false);
         }
     }

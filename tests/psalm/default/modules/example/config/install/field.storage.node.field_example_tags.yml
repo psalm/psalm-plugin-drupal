@@ -1,0 +1,5 @@
+entity_type: node
+field_name: field_example_tags
+type: entity_reference
+settings:
+  target_type: taxonomy_term

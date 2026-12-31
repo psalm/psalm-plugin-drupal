@@ -28,8 +28,11 @@ The plugin looks for Drupal in the directory of `psalm.xml`, in `web`, `docroot`
 ```xml
 <pluginClass class="Psalm\DrupalPlugin\Plugin">
     <drupalRoot>public</drupalRoot>
+    <configDirectory>config/sync</configDirectory>
 </pluginClass>
 ```
+
+`configDirectory` is where the site exports its configuration. The plugin reads the fields of entities there. Without the option it looks in `config/sync` and `config/default`.
 
 ## What it does
 
@@ -38,6 +41,20 @@ The plugin looks for Drupal in the directory of `psalm.xml`, in `web`, `docroot`
 - Finds the classes of modules, profiles and themes, which Composer does not autoload.
 - Knows the functions and constants of `core/includes` and of `.module`, `.install`, `.profile` and `.theme` files.
 - Gives `\Drupal::service('renderer')` and `$container->get('renderer')` the class from `*.services.yml`, also through `alias` and `parent`.
+- Reads the entity types and field types of core, contributed and custom modules:
+
+```php
+$storage = $entity_type_manager->getStorage('node'); // NodeStorage<Node>
+$node = $storage->load(1);                           // Node|null
+
+$node->title->value;         // string|null
+$node->get('uid')->entity;   // User|null
+$node->created->value;       // int|string|null
+```
+
+A number is `int|string` because Drupal lets the database return numbers as strings.
+
+Psalm knows a field if the entity class defines it in `baseFieldDefinitions()`, or if a `field.storage.*.yml` file does.
 
 ### Taint analysis
 
@@ -70,8 +87,8 @@ These count as used:
 
 ## Limitations
 
-- Fields of entities have no types yet: `$node->field_tags` is unknown.
-- `getStorage('node')` returns `EntityStorageInterface`, not the storage of nodes.
+- Fields that a module adds in `hook_entity_base_field_info()` are `mixed`, and so is every other unknown property of an entity. A misspelled field is not reported.
+- `hook_entity_type_alter()` and service providers can replace a class. The plugin gives the class of the definition.
 - Stored XSS is not found, because stored content is no input.
 - Keys that are assigned later, such as `$build['#pre_render'][] = $x`, are not checked.
 - A form whose route only has `_entity_access` or `_custom_access` counts as a form for visitors.

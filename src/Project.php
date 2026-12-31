@@ -6,6 +6,7 @@ namespace Psalm\DrupalPlugin;
 
 use Composer\InstalledVersions;
 use FilesystemIterator;
+use Psalm\DrupalPlugin\Entity\Definition;
 use RecursiveCallbackFilterIterator;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
@@ -78,18 +79,21 @@ final class Project
     /**
      * @param string|null $core the directory of drupal/core
      * @param array<string, string> $extensions machine name => directory
+     * @param list<string> $config_directories where the site exports its configuration
      */
     private function __construct(
         public readonly ?string $core,
         public readonly array $extensions,
+        private readonly array $config_directories,
     ) {
     }
 
     /**
      * @param string $base_dir the directory of psalm.xml
      * @param string|null $root the directory with Drupal's index.php, if psalm.xml names it
+     * @param string|null $config the directory with the exported configuration, if psalm.xml names it
      */
-    public static function find(string $base_dir, ?string $root = null): self
+    public static function find(string $base_dir, ?string $root = null, ?string $config = null): self
     {
         $core = self::findCore($base_dir, $root);
         $directories = [$base_dir];
@@ -109,7 +113,11 @@ final class Project
             }
         }
 
-        return new self($core, $extensions);
+        return new self(
+            $core,
+            $extensions,
+            $config === null ? [$base_dir . '/config/sync', $base_dir . '/config/default'] : [$config, $base_dir . '/' . $config],
+        );
     }
 
     /**
@@ -313,6 +321,72 @@ final class Project
         }
 
         return $this->restricted_permissions = $restricted;
+    }
+
+    /**
+     * The PHP files in a directory below the namespace of core and of each extension, such as `Entity`
+     *
+     * @return list<string>
+     */
+    public function getClassFiles(string $directory): array
+    {
+        $files = [];
+        if ($this->core !== null) {
+            $files = [
+                // Core has them below its components: Drupal\Core\Field\Entity
+                ...self::glob($this->core . '/lib/Drupal/Core/*/' . $directory . '/*.php'),
+                ...self::glob($this->core . '/lib/Drupal/Core/' . $directory . '/*.php'),
+            ];
+        }
+
+        foreach ($this->extensions as $extension) {
+            $files = [...$files, ...self::glob($extension . '/src/' . $directory . '/*.php')];
+        }
+
+        return $files;
+    }
+
+    /**
+     * The fields in configuration files, which site builders and modules add to entity types
+     *
+     * @return array<string, array<string, Definition>> entity type => field => definition
+     */
+    public function getConfiguredFields(): array
+    {
+        $directories = $this->config_directories;
+        foreach ($this->extensions as $extension) {
+            $directories[] = $extension . '/config/install';
+            $directories[] = $extension . '/config/optional';
+        }
+
+        $fields = [];
+        $conflicts = [];
+        foreach ($directories as $directory) {
+            foreach (self::glob($directory . '/field.storage.*.yml') as $file) {
+                $data = self::readYaml($file);
+                $entity_type = self::getString($data, 'entity_type');
+                $name = self::getString($data, 'field_name');
+                $type = self::getString($data, 'type');
+                if ($entity_type === null || $name === null || $type === null) {
+                    continue;
+                }
+
+                $target = self::getString(self::getArray($data, 'settings') ?? [], 'target_type');
+                $known = $fields[$entity_type][$name] ?? null;
+                if ($known !== null && ($known->type !== $type || $known->target !== $target)) {
+                    $conflicts[] = [$entity_type, $name];
+                }
+
+                $fields[$entity_type][$name] = new Definition($type, $target);
+            }
+        }
+
+        // Two modules can define a field differently, and a site only has one of them
+        foreach ($conflicts as [$entity_type, $name]) {
+            unset($fields[$entity_type][$name]);
+        }
+
+        return $fields;
     }
 
     /**

@@ -1,0 +1,22 @@
+<?php
+
+namespace Drupal\Core\Field;
+
+/**
+ * Core documents the class of the items on FieldItemListInterface, but not here.
+ *
+ * @template T of \Drupal\Core\Field\FieldItemInterface
+ * @extends \Drupal\Core\Field\FieldItemListInterface<T>
+ */
+interface EntityReferenceFieldItemListInterface extends FieldItemListInterface
+{
+}
+
+/**
+ * @template T of \Drupal\Core\Field\FieldItemInterface
+ * @extends \Drupal\Core\Field\FieldItemList<T>
+ * @implements \Drupal\Core\Field\EntityReferenceFieldItemListInterface<T>
+ */
+class EntityReferenceFieldItemList extends FieldItemList implements EntityReferenceFieldItemListInterface
+{
+}

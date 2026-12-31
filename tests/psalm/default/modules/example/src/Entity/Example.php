@@ -18,6 +18,7 @@ use Drupal\Core\Field\BaseFieldDefinition;
  *     "form" =
  *     {
  *       "default" = "Drupal\Core\Entity\ContentEntityForm",
+ *       1 = "Drupal\Core\Entity\ContentEntityForm",
  *       "access" = "Drupal\example\Bare",
  *       "storage" = "Drupal\example\Bare",
  *       "bare" = "Drupal\example\Bare",

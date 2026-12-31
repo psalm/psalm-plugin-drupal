@@ -16,6 +16,7 @@ use PhpParser\Node\Expr\MethodCall;
 use PhpParser\Node\Expr\StaticCall;
 use PhpParser\Node\Identifier;
 use PhpParser\Node\Name;
+use PhpParser\Node\Scalar\Int_;
 use PhpParser\Node\Scalar\String_;
 use PhpParser\Node\Stmt\Class_;
 use PhpParser\NodeFinder;
@@ -121,7 +122,7 @@ final class DefinitionFile
                 $key = self::getString($item->key);
                 if ($key !== null) {
                     $items[$key] = self::getString($item->value);
-                } elseif ($item->key !== null || $item->unpack) {
+                } elseif (($item->key !== null && !$item->key instanceof Int_) || $item->unpack) {
                     $is_complete = false;
                 }
             }
@@ -268,8 +269,8 @@ final class DefinitionFile
                 continue;
             }
 
-            // An unquoted key of an array is a constant
-            if (isset($match[2]) && $value[0] === '{') {
+            // An unquoted key of an array is a constant, unless it is a number
+            if (isset($match[2]) && $value[0] === '{' && !\is_numeric($match[2])) {
                 $is_complete = false;
             } else {
                 $items[$key] = $match[4] ?? '';

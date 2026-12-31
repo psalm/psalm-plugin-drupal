@@ -268,8 +268,8 @@ final class DefinitionFile
                 continue;
             }
 
-            // A constant
-            if (\str_contains($match[2] ?? '', '::')) {
+            // An unquoted key of an array is a constant
+            if (isset($match[2]) && $value[0] === '{') {
                 $is_complete = false;
             } else {
                 $items[$key] = $match[4] ?? '';

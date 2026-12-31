@@ -53,6 +53,7 @@ function annotated(EntityTypeManagerInterface $manager): void
 function unreadable(EntityTypeManagerInterface $manager): void
 {
     assertType('object', $manager->getHandler('example_keyed', 'storage'));
+    assertType('object', $manager->getHandler('example_bare_key', 'storage'));
     assertType('\Drupal\Core\Entity\EntityViewBuilderInterface', $manager->getViewBuilder('example_keyed'));
     assertType('\Drupal\Core\Entity\EntityAccessControlHandlerInterface', $manager->getAccessControlHandler('example_delegated'));
 }

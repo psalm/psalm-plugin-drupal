@@ -5,6 +5,7 @@
 - A stub before a hook.
 - A fixture fails without the change: see it fail once.
 - Run `composer check` before you finish.
+- Run `composer cs` before you push. CI may commit a style fix to the branch, so run `git pull --ff-only` after a push and before new changes.
 - The PR title is a Conventional Commits header, as release notes are built from the titles: `fix(properties): know the properties set after the constructor`. Lowercase, no issue number, no final period.
 
 Read the [traps](https://github.com/psalm/psalm-plugin-skeleton#traps) before you write a stub or a hook.

@@ -103,6 +103,19 @@ interface SelectInterface extends ConditionInterface, AlterableInterface, Extend
     public function leftJoin($table, $alias = NULL, $condition = NULL, $arguments = []);
 
     /**
+     * @param string $type
+     * @param \Drupal\Core\Database\Query\SelectInterface|string $table
+     * @param string|null $alias
+     * @param string|null $condition
+     * @param array $arguments
+     * @return string
+     *
+     * @psalm-taint-sink sql $type
+     * @psalm-taint-sink sql $condition
+     */
+    public function addJoin($type, $table, $alias = NULL, $condition = NULL, $arguments = []);
+
+    /**
      * @param string $snippet
      * @param array $args
      * @return $this
@@ -110,4 +123,42 @@ interface SelectInterface extends ConditionInterface, AlterableInterface, Extend
      * @psalm-taint-sink sql $snippet
      */
     public function having($snippet, $args = []);
+}
+
+// Without the constructor, Psalm reports the inherited properties as not set in the constructor of a subclass
+class Update extends Query implements ConditionInterface
+{
+    /**
+     * @param string $table
+     */
+    public function __construct(\Drupal\Core\Database\Connection $connection, $table, array $options = []) {}
+
+    /**
+     * @param string $field
+     * @param \Drupal\Core\Database\Query\SelectInterface|string $expression
+     * @param array|null $arguments
+     * @return $this
+     *
+     * @psalm-taint-sink sql $expression
+     */
+    public function expression($field, $expression, ?array $arguments = NULL) {}
+}
+
+// The constructor is here for the same reason as in Update
+class Merge extends Query implements ConditionInterface
+{
+    /**
+     * @param string $table
+     */
+    public function __construct(\Drupal\Core\Database\Connection $connection, $table, array $options = []) {}
+
+    /**
+     * @param string $field
+     * @param \Drupal\Core\Database\Query\SelectInterface|string $expression
+     * @param array|null $arguments
+     * @return $this
+     *
+     * @psalm-taint-sink sql $expression
+     */
+    public function expression($field, $expression, ?array $arguments = NULL) {}
 }

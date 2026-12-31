@@ -1,0 +1,2 @@
+# Scan src/ and stubs/ only: todo-by has no include key and `!` in exclude skips everything (a silently green run), hence a denylist.
+exclude = ["/*.*", "/.github/", "/tests/", "/LICENSE"]

@@ -7,3 +7,4 @@
 /AGENTS.md export-ignore
 /psalm.xml export-ignore
 /tests export-ignore
+/todo-by.toml export-ignore

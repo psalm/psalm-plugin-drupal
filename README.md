@@ -69,6 +69,7 @@ The plugin looks for Drupal in the directory of `psalm.xml`, in `web`, `docroot`
 - Gives `\Drupal::service('renderer')` and `$container->get('renderer')` the class from `*.services.yml`, also through `alias` and `parent`.
 - Reports [`DeprecatedService`](docs/issues/DeprecatedService.md) when these two calls ask for a service or an alias that `*.services.yml` marks as deprecated. See [all issues of the plugin](docs/issues/index.md).
 - Knows that `Url::toString()`, `generateFromRoute()` of the URL generator and `assemble()` of the unrouted URL assembler return a `string`, and a `GeneratedUrl` only if you ask for the metadata.
+- Knows that `extend()` of a query returns the extender, such as `PagerSelectExtender`, so that its methods and its SQL checks work. Psalm still reports `ArgumentTypeCoercion` if you give the class as a string.
 - Allows translated text and other Drupal markup to be joined with strings using `.` and `.=`.
 - Knows that `id()` of an entity is not null once `isNew()` was false, and that `getKey()` and `getLinkTemplate()` of an entity type return a string after `hasKey()` and `hasLinkTemplate()`.
 - Reads the entity types and field types of core, contributed and custom modules:
@@ -98,6 +99,15 @@ $total = $query->execute(); // int
 
 The same holds for `$storage->getQuery()`. The result of an aggregate query is a list of rows, or an `int` after `count()`.
 
+- Gives the values of configuration the types that core and the extensions have in `config/schema/*.yml`:
+
+```php
+\Drupal::config('system.site')->get('name');                           // string|null
+\Drupal::config('system.cron')->get('threshold.requirements_warning'); // int
+```
+
+Only a schema with the constraint `FullyValidatable`, such as `system.cron`, tells which values are always there. The others can be `null`.
+
 ### Taint analysis
 
 | Input | Not input |
@@ -125,6 +135,7 @@ These count as used:
 - classes and methods that a YAML file of a module names
 - plugins, entities, render elements and Drush commands, by their namespace
 - routes and console commands, by their attribute
+- methods with a Drush command or hook, by attribute or annotation, in a class directly in `Drush`, or below `Commands`, `Drush\Commands` or `Drush\Hooks`
 - hooks with `#[Hook]`, on a class or a method, and the public methods that an event subscriber declares itself
 - callbacks such as `'::submitForm'` and `[static::class, 'process']`
 - the properties of plugin attributes, plugin annotations and validation constraints, and those that `config_export` of a configuration entity names
@@ -137,6 +148,11 @@ These count as used:
 - `getLinkTemplate('edit-form')` stays `string|false` after the check, because Psalm does not track a literal name with a separator such as `-`.
 - A comparison of `id()` with `null` can be wrongly reported as impossible when the result of `isNew()` was saved in a variable before the entity changed, or when a configuration entity was made with `new` and not with `create()`.
 - The result of an entity query stays `array<int|string, string>|int` if other code may call `count()` on the query, for example after you pass it to a function or keep it in a property. For a parameter with the type `QueryInterface` it stays `array|int`, as Drupal declares it. A call of `count()` in the same function makes it an `int`.
+- Most configuration values can be `null`, but a missing check is not reported, except after an array function or a closure, where Psalm forgets this. An item in a list that is read as a whole counts as not `null`, unless the schema says `nullable`.
+- A check for `null`, a cast or a type check of a required key counts as redundant if the schema is `FullyValidatable`, even where the key can be missing: in an update hook that adds it, or if the module of the configuration is not installed.
+- A configuration value is `mixed` if it has no schema, if its type depends on another value (`[%parent.plugin]`), or if two modules define the type differently.
+- A configuration value can have another type than the plugin says, because Drupal does not cast the overrides in `settings.php` and of modules, and the plugin does not read `hook_config_schema_info_alter()`.
+- The name of a configuration object is lost in a property or parameter declared as `ImmutableConfig`, and its values are `mixed`. `@var ImmutableConfig<'system.site'>` keeps it.
 - Stored XSS is not found, because stored content is no input.
 - Keys that are assigned later, such as `$build['#pre_render'][] = $x`, are not checked.
 - A form whose route only has `_entity_access` or `_custom_access` counts as a form for visitors.
@@ -159,13 +175,13 @@ A nightly workflow also runs `composer check` against the development branches o
 
 ### Ecosystem diff
 
-[psalm/ecosystem-diff](https://github.com/psalm/ecosystem-diff) runs Psalm on real Drupal projects with the plugin before and after a change. A pull request that changes `src/`, `stubs/` or `composer.json` gets a comment with the difference. A member or collaborator of the repository can ask for more projects with a comment like `/ecosystem-diff full`, and `/ecosystem-diff help` lists them.
+[psalm/ecosystem-diff](https://github.com/psalm/ecosystem-diff) runs Psalm on real Drupal projects with the plugin before and after a change. A pull request that changes `src/`, `stubs/` or `composer.json` gets a comment with the difference. The run takes the projects of the group `default`, and the groups that `paths` in `tests/ecosystem/apps.yml` adds for the changed files. A member or collaborator of the repository can ask for more projects with a comment like `/ecosystem-diff full`, and `/ecosystem-diff help` lists them.
 
 Run it locally. It needs git, PHP, Composer and [yq](https://github.com/mikefarah/yq) 4, and it measures committed changes only:
 
 ```shell
 tests/ecosystem/run my-branch                        # against the merge base with master
-tests/ecosystem/run --apps "full" my-branch          # also the large projects
+tests/ecosystem/run --apps "full" my-branch          # all projects
 tests/ecosystem/run --self-check my-branch           # the same commit twice, exit code 0 without a difference
 ```
 

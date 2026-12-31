@@ -68,8 +68,6 @@ function anyClassString(Select $select, string $extender): void
 // error: PropertyNotSetInConstructor "UnsetExtender::$uniqueIdentifier "
 final class UnsetExtender extends SelectExtender
 {
-    use TagMethods;
-
     public function __construct() {}
 }
 
@@ -79,33 +77,13 @@ final class UnsetExtender extends SelectExtender
 // error: PropertyNotSetInConstructor "UnsetPager::$uniqueIdentifier "
 final class UnsetPager extends PagerSelectExtender
 {
-    use TagMethods;
-
     public function __construct() {}
 }
 
 final class ParentPager extends PagerSelectExtender
 {
-    use TagMethods;
-
     public function __construct(SelectInterface $query, Connection $connection)
     {
         parent::__construct($query, $connection);
-    }
-}
-
-// Drupal 11 declares these two without the documented parameter, which Psalm reports for each subclass
-trait TagMethods
-{
-    #[\Override]
-    public function hasAllTags(mixed ...$tags): bool
-    {
-        return false;
-    }
-
-    #[\Override]
-    public function hasAnyTag(mixed ...$tags): bool
-    {
-        return false;
     }
 }

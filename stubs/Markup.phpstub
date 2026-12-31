@@ -131,6 +131,10 @@ namespace Drupal\Core\Template;
 
 class Attribute implements \ArrayAccess, \IteratorAggregate, \Drupal\Component\Render\MarkupInterface
 {
+    // Without the constructor, Psalm reports no unset property of a subclass that has none
+    /** @param array $attributes */
+    public function __construct($attributes = []) {}
+
     /**
      * Core escapes names like values, but a space in a name still adds another attribute, such as an event handler.
      * The URLs are sinks in Psalm\DrupalPlugin\Hooks\AttributeUrls.

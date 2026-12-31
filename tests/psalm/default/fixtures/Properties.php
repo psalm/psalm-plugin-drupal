@@ -14,6 +14,7 @@ use Drupal\Core\Plugin\PluginBase;
 use Drupal\Core\Render\RendererInterface;
 use Drupal\Core\StringTranslation\StringTranslationTrait;
 use Drupal\Core\StringTranslation\TranslationManager;
+use Drupal\Core\Template\Attribute;
 use Symfony\Component\DependencyInjection\ContainerInterface;
 
 /** ControllerBase sets its services when a method asks for them */
@@ -115,4 +116,10 @@ final class ConfigEntityWithParent extends ConfigEntityBase
         parent::__construct($values, $entity_type);
         $this->step = 'first';
     }
+}
+
+/** A stub of Attribute does not hide its constructor either */
+final class AttributeWithoutConstructor extends Attribute
+{
+    protected string $forgotten; // error: PropertyNotSetInConstructor "Property Properties\AttributeWithoutConstructor::$forgotten is not defined in constructor"
 }

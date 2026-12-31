@@ -1,0 +1,163 @@
+name: Canary
+
+# Runs `composer check` nightly against UNRELEASED Psalm and Drupal, so a change there that breaks the plugin shows up
+# before their release. Blocks nothing: it never runs on push, and each upstream keeps one rolling issue that the next
+# green run closes.
+
+on:
+  schedule:
+    - cron: "43 4 * * *"
+  workflow_dispatch:
+  # Exercises the legs and the issue logic (dry run, step summary only) when this file changes.
+  pull_request:
+    paths:
+      - '.github/workflows/canary.yml'
+
+permissions: {}
+
+# A pull request supersedes its own runs; a nightly run is never cancelled before it reports.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  canary:
+    # The report job below derives each issue title from this name: keep the prefix in sync.
+    name: Check against ${{ matrix.upstream }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read # checkout
+    strategy:
+      # One upstream breaking must not hide the other's verdict.
+      fail-fast: false
+      matrix:
+        # Composer rejects `dev-master` and `dev-main` in `--with` ("must be a subset" of the root constraint), so those
+        # legs ask for the branch alias. Drupal also needs its scaffold package named: minimum-stability allows a dev
+        # version only for the packages that are.
+        include:
+          # Psalm's default branch with the latest stable Drupal 12, which needs PHP 8.5 or later.
+          - upstream: vimeo/psalm dev-master
+            php: '8.6'
+            with: --with vimeo/psalm:7.x-dev --with drupal/core:^12.0
+            package: vimeo/psalm
+            version: dev-master
+          # The next Drupal 11 minor with the latest stable Psalm.
+          - upstream: drupal/core 11.x-dev
+            php: '8.4'
+            with: --with drupal/core:11.x-dev --with drupal/core-composer-scaffold:11.x-dev
+            package: drupal/core
+            version: 11.x-dev
+          # The next Drupal 12 minor with the latest stable Psalm (12.0.x-dev is only the patch branch).
+          - upstream: drupal/core dev-main
+            php: '8.6'
+            with: --with drupal/core:12.x-dev --with drupal/core-composer-scaffold:12.x-dev
+            package: drupal/core
+            version: dev-main
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
+        with:
+          php-version: ${{ matrix.php }}
+          coverage: none
+
+      - name: Install with ${{ matrix.upstream }}
+        env:
+          WITH: ${{ matrix.with }}
+        run: |
+          read -ra with <<< "$WITH"
+          composer update --no-interaction --no-progress --prefer-dist "${with[@]}"
+
+      # A canary that silently resolved a stable release would stay green while testing nothing new, and one with both
+      # upstreams unreleased could not tell which of them broke.
+      - name: Verify the unreleased upstream is installed
+        env:
+          PACKAGE: ${{ matrix.package }}
+          VERSION: ${{ matrix.version }}
+        run: |
+          php <<'PHP'
+          <?php
+          require 'vendor/autoload.php';
+          $package = getenv('PACKAGE');
+          $other = $package === 'vimeo/psalm' ? 'drupal/core' : 'vimeo/psalm';
+          $version = Composer\InstalledVersions::getPrettyVersion($package);
+          $otherVersion = Composer\InstalledVersions::getPrettyVersion($other);
+          $reference = Composer\InstalledVersions::getReference($package);
+          file_put_contents(getenv('GITHUB_STEP_SUMMARY'), "Tested `$package` $version at `$reference` with `$other` $otherVersion\n", FILE_APPEND);
+          if ($version !== getenv('VERSION') || str_starts_with($otherVersion, 'dev-') || str_ends_with($otherVersion, '-dev')) {
+              echo "::error::Expected $package " . getenv('VERSION') . " with a released $other, got $package $version with $other $otherVersion\n";
+              exit(1);
+          }
+          PHP
+
+      - name: Run composer check
+        run: composer check
+
+  report:
+    name: Report canary results
+    needs: canary
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # No checkout and no dependency code here: this is the only job holding a write token.
+    permissions:
+      actions: read # read each canary leg's conclusion from this run
+      issues: write # open, comment on, and close the rolling issue of each leg
+    steps:
+      # One open issue per upstream, found by exact title and author (anyone can open an issue here): created on the
+      # first failure, commented on by every later failure, closed by the first green run. Cancelled and skipped legs
+      # leave it untouched.
+      - name: Update the rolling issue of each leg
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          # Only the default branch may write, anything else only prints what it would do. A scheduled run is always on
+          # the default branch.
+          DRY_RUN: ${{ github.event_name != 'schedule' && github.ref != format('refs/heads/{0}', github.event.repository.default_branch) }}
+        run: |
+          run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          today=$(date -u +%F)
+          verb=$([[ $DRY_RUN == true ]] && echo 'Would' || echo 'Going to')
+          failed=0
+          # $1 describes the write for the log and step summary; the rest is the gh command.
+          # A rejected write must not keep the other legs from being reported.
+          write() {
+            printf -- '- %s %s\n' "$verb" "$1" | tee -a "$GITHUB_STEP_SUMMARY"
+            [[ $DRY_RUN == true ]] || "${@:2}" || {
+              failed=1
+              echo "::error::A write to the issues failed"
+              printf -- '- That write failed\n' | tee -a "$GITHUB_STEP_SUMMARY"
+            }
+          }
+          # A failed read ends the job at its assignment (bash -e): it must not pass for "no open issue".
+          open_issues=$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues?state=open&per_page=100" \
+            --jq '.[] | select(.pull_request == null and .user.login == "github-actions[bot]") | [.number, .title] | @tsv')
+          # The default filter=latest returns each job's latest attempt, so a re-run of a failed leg counts.
+          legs=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" \
+            --jq '.jobs[] | select(.name | startswith("Check against ")) | [(.name | ltrimstr("Check against ")), .conclusion, ([.steps[] | select(.conclusion == "failure") | .name] | first // "unknown")] | @tsv')
+          [[ -n $legs ]] || { echo "::error::No canary leg found in this run"; exit 1; }
+          while IFS=$'\t' read -r upstream conclusion step; do
+            title="Canary: checks fail against $upstream"
+            number=$(awk -F'\t' -v t="$title" '$2 == t { print $1; exit }' <<< "$open_issues")
+            printf -- "- \`%s\`: %s, open issue: %s\n" "$upstream" "$conclusion" "${number:-none}" | tee -a "$GITHUB_STEP_SUMMARY"
+            case "$conclusion:${number:+open}" in
+              failure:)
+                body="The nightly canary (\`.github/workflows/canary.yml\`) fails against unreleased \`$upstream\` since $today, at the step \"$step\": $run_url"
+                body+=$'\n\nEvery further failing run comments here; the first green run closes this issue.'
+                # The API drops the type without an error when the token may not set it.
+                write "create issue \"$title\": $body" gh api --method POST "repos/$GITHUB_REPOSITORY/issues" \
+                  -f title="$title" -f body="$body" -f type=Bug --jq .html_url ;;
+              failure:open)
+                body="Still failing on $today, at the step \"$step\": $run_url"
+                write "comment on #$number: $body" gh issue comment "$number" --body "$body" ;;
+              success:open)
+                body="Green again on $today: $run_url"
+                write "close #$number with comment: $body" gh issue close "$number" --comment "$body" ;;
+              *) printf -- '- Nothing to write\n' | tee -a "$GITHUB_STEP_SUMMARY" ;;
+            esac
+          done <<< "$legs"
+          exit "$failed"

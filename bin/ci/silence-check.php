@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 /**
  * Fail a change that silences a Psalm problem instead of fixing it: a new suppression, an ignored nullable or falsable
- * return, a taint escape, a looser Psalm config or a grown baseline.
+ * return, a taint escape or untainted assertion, a looser Psalm config or a grown baseline.
  *
  * Usage, from the repository root: php bin/ci/silence-check.php <base-ref>
  * Exit codes: 0 = nothing new, 1 = something is silenced, 2 = usage error, failed git command or unparseable XML.
@@ -38,7 +38,7 @@ function phpSilences(string $code, bool $isStub): array
 {
     // In a stub, the other tags say how the Drupal API works; they are no answer to a report, and the gate has no
     // exceptions. A suppression is one everywhere.
-    $tags = $isStub ? 'suppress' : 'suppress|ignore-nullable-return|ignore-falsable-return|taint-escape';
+    $tags = $isStub ? 'suppress' : 'suppress|ignore-nullable-return|ignore-falsable-return|taint-escape|assert-untainted';
     $silences = [];
     // Psalm reads annotations from doc comments only, and only a tag at the start of a line of one.
     foreach (PhpToken::tokenize($code) as $token) {
@@ -57,9 +57,9 @@ function phpSilences(string $code, bool $isStub): array
                 foreach (isset($list[1]) ? explode(',', $list[1]) : [] as $issue) {
                     $silences[] = ['@psalm-suppress ' . trim($issue), $line];
                 }
-            } elseif ($tag === 'taint-escape') {
-                preg_match('~^[ \t]*(\([^\r\n]*|[^\s*]*)~', $rest, $kind);
-                $silences[] = [rtrim('@psalm-taint-escape ' . preg_replace('~\s*\*/.*~', '', $kind[1])), $line];
+            } elseif ($tag === 'taint-escape' || $tag === 'assert-untainted') {
+                preg_match('~^[ \t]*(\([^\r\n]*|[^\s*]*)~', $rest, $argument);
+                $silences[] = [rtrim("@psalm-{$tag} " . preg_replace('~\s*\*/.*~', '', $argument[1])), $line];
             } else {
                 $silences[] = ["@psalm-{$tag}", $line];
             }
@@ -122,32 +122,45 @@ function xmlSilences(string $xml): ?array
         $add("errorLevel {$step} or higher", $root);
     }
 
-    // Psalm's defaults. Mixed issues are reported unasked at levels 1 and 2 only.
-    $defaults = [
-        'findUnusedCode' => 'true',
-        'findUnusedPsalmSuppress' => 'false',
-        'reportMixedIssues' => $level < 3 ? 'true' : 'false',
-        'runTaintAnalysis' => 'true',
+    $isOn = static fn(string $attribute, bool $default): bool => $root->hasAttribute($attribute)
+        ? in_array($root->getAttribute($attribute), ['true', '1'], true)
+        : $default;
+    // attribute => [Psalm's default, the strict value]
+    $switches = [
+        'findUnusedCode' => [true, true],
+        'findUnusedVariablesAndParams' => [$isOn('findUnusedCode', true), true],
+        'findUnusedPsalmSuppress' => [false, true],
+        'reportMixedIssues' => [$level < 3, true],
+        'runTaintAnalysis' => [true, true],
+        'ignoreInternalFunctionFalseReturn' => [false, false],
+        'ignoreInternalFunctionNullReturn' => [false, false],
     ];
-    foreach ($defaults as $attribute => $default) {
-        $value = $root->hasAttribute($attribute) ? $root->getAttribute($attribute) : $default;
-        if (!in_array($value, ['true', '1'], true)) {
-            $add("{$attribute} is off", $root);
+    foreach ($switches as $attribute => [$default, $strict]) {
+        if ($isOn($attribute, $default) !== $strict) {
+            $add("{$attribute} is " . ($strict ? 'off' : 'on'), $root);
         }
     }
 
-    if ($root->hasAttribute('errorBaseline')) {
+    if ($root->getAttribute('errorBaseline') !== '') {
         $add('errorBaseline is set', $root);
     }
 
-    $sources = $xpath->query('/*/*[local-name()="projectFiles"]/*[local-name()="directory"]');
-    foreach ($sources as $source) {
-        if (in_array(preg_replace('~^\./|/+$~', '', $source->getAttribute('name')), ['src', '.'], true)) {
-            return $silences;
-        }
+    // Psalm resolves XInclude; this check reads one file of one revision, so what is included stays unseen.
+    $includes = $xpath->query('//*[local-name()="include" and contains(namespace-uri(), "XInclude")]');
+    foreach ($includes as $include) {
+        $add("XInclude of {$include->getAttribute('href')}, which this check cannot read", $include);
     }
 
-    $add('src is not in projectFiles', $root);
+    // An included file may be what lists src.
+    $hasSrc = $includes->length > 0;
+    foreach ($xpath->query('/*/*[local-name()="projectFiles"]/*[local-name()="directory"]') as $source) {
+        $directory = preg_replace('~^(?:\./)+|(?:/+(?:\*\*|\.)?)+$~', '', $source->getAttribute('name'));
+        $hasSrc = $hasSrc || in_array($directory, ['src', '.', ''], true);
+    }
+
+    if (!$hasSrc) {
+        $add('src is not in projectFiles', $root);
+    }
 
     return $silences;
 }
@@ -209,18 +222,19 @@ if ($new === []) {
 $inActions = getenv('GITHUB_ACTIONS') === 'true';
 foreach ($new as ['what' => $what, 'file' => $file, 'line' => $line]) {
     $message = "{$file}:{$line}: {$what}";
-    // The names come from the pull request: they must neither break the line nor start a workflow command.
-    $plain = (string) preg_replace('/[\x00-\x1F\x7F]/', ' ', $message);
-    echo str_starts_with(ltrim($plain), '::') ? "./{$plain}" : $plain, "\n";
-    if ($inActions) {
-        $data = ['%' => '%25', "\r" => '%0D', "\n" => '%0A'];
-        printf(
-            "::error file=%s,line=%d,title=Silenced%%2C not fixed::%s\n",
-            strtr($file, $data + [':' => '%3A', ',' => '%2C']),
-            $line,
-            strtr($message, $data),
-        );
+    // The names come from the pull request: they must not break the line.
+    if (!$inActions) {
+        echo preg_replace('/[\x00-\x1F\x7F]/', ' ', $message), "\n";
+        continue;
     }
+
+    $data = ['%' => '%25', "\r" => '%0D', "\n" => '%0A'];
+    printf(
+        "::error file=%s,line=%d,title=Silenced%%2C not fixed::%s\n",
+        strtr($file, $data + [':' => '%3A', ',' => '%2C']),
+        $line,
+        strtr($message, $data),
+    );
 }
 
 echo "Fix the cause instead of silencing it (see AGENTS.md).\n";

@@ -84,6 +84,21 @@ function urlOfSeveralStarts(Request $request, bool $local): TrustedRedirectRespo
     return new TrustedRedirectResponse(Url::fromUri($uri)->toString()); // error: TaintedRedirect "Detected tainted redirect target"
 }
 
+function conditionalUrl(Request $request, UnroutedUrlAssemblerInterface $assembler, bool $local): void
+{
+    $to = $request->query->getString('to');
+
+    // Every arm stays on the site
+    new TrustedRedirectResponse(Url::fromUri($local ? 'base:files/' . $to : 'base:node')->toString());
+    new TrustedRedirectResponse($assembler->assemble(match ($request->query->getString('kind')) {
+        'file' => $local ? 'base:files/' . $to : 'internal:/' . $to,
+        'node' => 'base:' . $to ?: 'base:node',
+        default => throw new \InvalidArgumentException(),
+    }));
+
+    new TrustedRedirectResponse(Url::fromUri($local ? 'base:' . $to : $to)->toString()); // error: TaintedRedirect "Detected tainted redirect target"
+}
+
 function files(FileSystemInterface $files, Request $request): void
 {
     $files->delete($request->query->getString('file')); // error: TaintedFile "Detected tainted file handling"

@@ -14,6 +14,7 @@
   },
   "require-dev": {
     "drupal/core": "^11.0",
+    "friendsofphp/php-cs-fixer": "^3.94",
     "psalm/tester": "^0.2"
   },
   "autoload": {
@@ -42,14 +43,19 @@
   "scripts": {
     "analyze": "psalm --no-progress",
     "check": [
+      "@cs:check",
       "@analyze",
       "@test"
     ],
+    "cs": "php-cs-fixer fix --no-interaction --ansi --quiet",
+    "cs:check": "php-cs-fixer fix --no-interaction --ansi --verbose --dry-run",
     "test": "psalm-tester run"
   },
   "scripts-descriptions": {
     "analyze": "Analyze the code of the plugin with Psalm.",
     "check": "Everything CI runs.",
+    "cs": "Fix the code style of the plugin with PHP-CS-Fixer.",
+    "cs:check": "Check the code style of the plugin without changing files.",
     "test": "Run the fixtures in tests/psalm against the plugin."
   }
 }

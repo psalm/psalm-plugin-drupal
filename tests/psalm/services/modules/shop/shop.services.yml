@@ -45,6 +45,9 @@ services:
   shop.silent_offset: { arguments: ["\x402\x7eshop.old"] }
   # A value in double quotes with an escape is not reported
   shop.silent_escapes: { arguments: ["@shop.old\x3d", "@Drupal\\shop\\Cart"], factory: "Drupal\\shop\\Cart:create" }
+  shop.silent_break:
+    arguments: ["\
+      @shop.old"]
   # A class name in single quotes is
   shop.single_quoted:
     arguments: ['@Drupal\shop\Cart'] # <?php // error: DeprecatedService ?>

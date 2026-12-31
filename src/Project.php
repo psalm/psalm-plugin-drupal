@@ -222,9 +222,9 @@ final class Project
         // the hash of the text, not even with escapes.
         $mark = '~' . \hash('sha256', $text) . '~';
 
-        // A value in double quotes with a `\` is not marked: the offsets in it would be those of its escapes
+        // A value in double quotes with a `\` is not marked, also if the `\` ends the line before the `@`
         $marked = \preg_replace_callback(
-            '/@(?!(?<="@)[^"\\\\]*+\\\\)|\bfactory[\'"]?\s*:\s*[\'"]?\K(?!(?<=")[^"\\\\]*+\\\\)(?=[\w.\\\\-]+:\w)/',
+            '/"(?:\\\\\R\s*+)++@(*SKIP)(*FAIL)|@(?!(?<="@)[^"\\\\]*+\\\\)|\bfactory[\'"]?\s*:\s*[\'"]?\K(?!(?<=")[^"\\\\]*+\\\\)(?=[\w.\\\\-]+:\w)/',
             static fn(array $match): string => $match[0][0] . $match[0][1] . $mark,
             $text,
             flags: \PREG_OFFSET_CAPTURE,

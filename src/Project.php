@@ -5,45 +5,9 @@ declare(strict_types=1);
 namespace Psalm\DrupalPlugin;
 
 use Composer\InstalledVersions;
-use FilesystemIterator;
 use Psalm\DrupalPlugin\Entity\Definition;
-use RecursiveCallbackFilterIterator;
-use RecursiveDirectoryIterator;
-use RecursiveIteratorIterator;
-use SplFileInfo;
 use Symfony\Component\Yaml\Exception\ParseException;
 use Symfony\Component\Yaml\Yaml;
-
-use function array_diff_key;
-use function array_filter;
-use function array_intersect;
-use function array_key_exists;
-use function array_keys;
-use function array_map;
-use function array_replace;
-use function array_values;
-use function basename;
-use function count;
-use function dirname;
-use function explode;
-use function file_get_contents;
-use function glob;
-use function in_array;
-use function is_array;
-use function is_dir;
-use function is_file;
-use function is_string;
-use function ltrim;
-use function preg_match_all;
-use function realpath;
-use function sort;
-use function str_contains;
-use function str_ends_with;
-use function str_starts_with;
-use function strtolower;
-use function strtr;
-use function substr;
-use function trim;
 
 /**
  * What Drupal itself reads to know its code: the extensions (modules, profiles and themes) and their YAML files.
@@ -85,8 +49,7 @@ final class Project
         public readonly ?string $core,
         public readonly array $extensions,
         private readonly array $config_directories,
-    ) {
-    }
+    ) {}
 
     /**
      * @param string $base_dir the directory of psalm.xml
@@ -100,7 +63,7 @@ final class Project
         if ($core !== null) {
             $directories = [$core . '/modules', $core . '/profiles', $core . '/themes'];
             foreach (['modules', 'profiles', 'themes', 'sites'] as $name) {
-                $directories[] = dirname($core) . '/' . $name;
+                $directories[] = \dirname($core) . '/' . $name;
             }
             // The repository of a single module, which has core among its dependencies
             $directories[] = $base_dir;
@@ -109,7 +72,7 @@ final class Project
         $extensions = [];
         foreach ($directories as $directory) {
             foreach (self::findInfoFiles($directory) as $file) {
-                $extensions[basename($file, '.info.yml')] ??= dirname($file);
+                $extensions[\basename($file, '.info.yml')] ??= \dirname($file);
             }
         }
 
@@ -130,7 +93,7 @@ final class Project
         $files = $this->core === null ? [] : self::glob($this->core . '/includes/*.inc');
         foreach ($this->extensions as $name => $directory) {
             foreach (['module', 'install', 'profile', 'theme'] as $extension) {
-                if (is_file("$directory/$name.$extension")) {
+                if (\is_file("$directory/$name.$extension")) {
                     $files[] = "$directory/$name.$extension";
                 }
             }
@@ -144,18 +107,18 @@ final class Project
      */
     public function getClassFile(string $class): ?string
     {
-        $parts = explode('\\', ltrim($class, '\\'), 4);
+        $parts = \explode('\\', \ltrim($class, '\\'), 4);
         if ($parts[0] !== 'Drupal' || !isset($parts[2])) {
             return null;
         }
 
         // The base classes of tests, which core only autoloads for development
         if ($this->core !== null && isset(self::TEST_NAMESPACES[$parts[1]]) && !isset($this->extensions[$parts[2]])) {
-            return $this->core . '/tests/' . strtr(ltrim($class, '\\'), '\\', '/') . '.php';
+            return $this->core . '/tests/' . \strtr(\ltrim($class, '\\'), '\\', '/') . '.php';
         }
 
         if ($parts[1] === 'Tests' && isset($parts[3], $this->extensions[$parts[2]])) {
-            return $this->extensions[$parts[2]] . '/tests/src/' . strtr($parts[3], '\\', '/') . '.php';
+            return $this->extensions[$parts[2]] . '/tests/src/' . \strtr($parts[3], '\\', '/') . '.php';
         }
 
         if (!isset($this->extensions[$parts[1]])) {
@@ -164,7 +127,7 @@ final class Project
 
         $path = $parts[2] . (isset($parts[3]) ? '\\' . $parts[3] : '');
 
-        return $this->extensions[$parts[1]] . '/src/' . strtr($path, '\\', '/') . '.php';
+        return $this->extensions[$parts[1]] . '/src/' . \strtr($path, '\\', '/') . '.php';
     }
 
     /**
@@ -188,12 +151,12 @@ final class Project
         foreach ($this->getServiceFiles() as $file) {
             $services = self::getArray(self::readYaml($file), 'services');
             if ($services !== null) {
-                $definitions = array_replace($definitions, $services);
+                $definitions = \array_replace($definitions, $services);
             }
         }
 
         $classes = [];
-        foreach (array_keys($definitions) as $id) {
+        foreach (\array_keys($definitions) as $id) {
             $id = (string) $id;
             $class = self::resolveClass($definitions, $id);
             if ($class !== null) {
@@ -219,7 +182,7 @@ final class Project
             }
 
             $converted = self::getArray(self::getArray($route, 'options') ?? [], 'parameters') ?? [];
-            preg_match_all('/\{(\w+)\}/', $path, $matches);
+            \preg_match_all('/\{(\w+)\}/', $path, $matches);
             foreach ($matches[1] as $parameter) {
                 // A parameter with a type is converted to an object, an entity for example
                 if (isset($converted[$parameter])) {
@@ -250,7 +213,7 @@ final class Project
                 continue;
             }
 
-            $class = strtolower(ltrim($form, '\\'));
+            $class = \strtolower(\ltrim($form, '\\'));
             if ($this->isRestricted($route)) {
                 $restricted[$class] = true;
             } else {
@@ -258,7 +221,7 @@ final class Project
             }
         }
 
-        return array_diff_key($restricted, $open);
+        return \array_diff_key($restricted, $open);
     }
 
     /**
@@ -274,7 +237,7 @@ final class Project
         foreach ($this->extensions as $name => $directory) {
             /** @var mixed $route */
             foreach (self::readYaml("$directory/$name.routing.yml") as $route) {
-                if (is_array($route)) {
+                if (\is_array($route)) {
                     $routes[] = $route;
                 }
             }
@@ -294,11 +257,11 @@ final class Project
         }
 
         // `a,b` asks for both permissions, `a+b` for one of them
-        $all = str_contains($permission, ',');
-        $names = array_map(trim(...), explode($all ? ',' : '+', $permission));
-        $restricted = array_intersect($names, $this->getRestrictedPermissions());
+        $all = \str_contains($permission, ',');
+        $names = \array_map(\trim(...), \explode($all ? ',' : '+', $permission));
+        $restricted = \array_intersect($names, $this->getRestrictedPermissions());
 
-        return $all ? $restricted !== [] : count($restricted) === count($names);
+        return $all ? $restricted !== [] : \count($restricted) === \count($names);
     }
 
     /**
@@ -314,7 +277,7 @@ final class Project
         foreach ($this->extensions as $name => $directory) {
             /** @var mixed $definition */
             foreach (self::readYaml("$directory/$name.permissions.yml") as $permission => $definition) {
-                if (is_array($definition) && ($definition['restrict access'] ?? false) === true) {
+                if (\is_array($definition) && ($definition['restrict access'] ?? false) === true) {
                     $restricted[] = (string) $permission;
                 }
             }
@@ -399,7 +362,7 @@ final class Project
             $files[] = "$directory/$name.services.yml";
         }
 
-        return array_values(array_filter($files, is_file(...)));
+        return \array_values(\array_filter($files, \is_file(...)));
     }
 
     /**
@@ -407,7 +370,7 @@ final class Project
      */
     public static function glob(string $pattern): array
     {
-        $files = glob($pattern);
+        $files = \glob($pattern);
 
         return $files === false ? [] : $files;
     }
@@ -417,7 +380,7 @@ final class Project
      */
     private static function getString(array $data, string $key): ?string
     {
-        return is_string($data[$key] ?? null) ? $data[$key] : null;
+        return \is_string($data[$key] ?? null) ? $data[$key] : null;
     }
 
     /**
@@ -426,7 +389,7 @@ final class Project
      */
     private static function getArray(array $data, string $key): ?array
     {
-        return is_array($data[$key] ?? null) ? $data[$key] : null;
+        return \is_array($data[$key] ?? null) ? $data[$key] : null;
     }
 
     /**
@@ -439,15 +402,15 @@ final class Project
         $callbacks = [];
         foreach (['_controller', '_title_callback'] as $key) {
             $callback = self::getString($defaults, $key);
-            if ($callback !== null && str_contains($callback, '::')) {
-                $callbacks[] = strtolower(ltrim($callback, '\\'));
+            if ($callback !== null && \str_contains($callback, '::')) {
+                $callbacks[] = \strtolower(\ltrim($callback, '\\'));
             }
         }
 
         // FormBuilder passes them to the form after $form and $form_state
         $form = self::getString($defaults, '_form');
         if ($form !== null) {
-            $callbacks[] = strtolower(ltrim($form, '\\')) . '::buildform';
+            $callbacks[] = \strtolower(\ltrim($form, '\\')) . '::buildform';
         }
 
         return $callbacks;
@@ -458,27 +421,27 @@ final class Project
      */
     private static function resolveClass(array $definitions, string $id, int $depth = 0): ?string
     {
-        if ($depth > 10 || !array_key_exists($id, $definitions)) {
+        if ($depth > 10 || !\array_key_exists($id, $definitions)) {
             return null;
         }
 
         /** @var mixed $definition */
         $definition = $definitions[$id];
-        if (is_string($definition)) {
-            return str_starts_with($definition, '@')
-                ? self::resolveClass($definitions, substr($definition, 1), $depth + 1)
+        if (\is_string($definition)) {
+            return \str_starts_with($definition, '@')
+                ? self::resolveClass($definitions, \substr($definition, 1), $depth + 1)
                 : null;
         }
 
-        if (is_array($definition)) {
+        if (\is_array($definition)) {
             $alias = self::getString($definition, 'alias');
             if ($alias !== null) {
-                return self::resolveClass($definitions, ltrim($alias, '@'), $depth + 1);
+                return self::resolveClass($definitions, \ltrim($alias, '@'), $depth + 1);
             }
 
             $class = self::getString($definition, 'class');
             if ($class !== null) {
-                return str_contains($class, '%') ? null : ltrim($class, '\\');
+                return \str_contains($class, '%') ? null : \ltrim($class, '\\');
             }
 
             $parent = self::getString($definition, 'parent');
@@ -488,7 +451,7 @@ final class Project
         }
 
         // `Drupal\foo\Bar: ~` and `Drupal\foo\Bar: { autowire: true }`
-        return str_contains($id, '\\') ? ltrim($id, '\\') : null;
+        return \str_contains($id, '\\') ? \ltrim($id, '\\') : null;
     }
 
     /**
@@ -496,18 +459,18 @@ final class Project
      */
     private static function readYaml(string $file): array
     {
-        if (!is_file($file)) {
+        if (!\is_file($file)) {
             return [];
         }
 
         try {
             /** @var mixed $data */
-            $data = Yaml::parse((string) file_get_contents($file), Yaml::PARSE_CUSTOM_TAGS);
+            $data = Yaml::parse((string) \file_get_contents($file), Yaml::PARSE_CUSTOM_TAGS);
         } catch (ParseException) {
             return [];
         }
 
-        return is_array($data) ? $data : [];
+        return \is_array($data) ? $data : [];
     }
 
     private static function findCore(string $base_dir, ?string $root): ?string
@@ -518,7 +481,7 @@ final class Project
         }
 
         foreach ($candidates as $candidate) {
-            if (is_file($candidate . '/core/lib/Drupal.php')) {
+            if (\is_file($candidate . '/core/lib/Drupal.php')) {
                 return self::normalize($candidate . '/core');
             }
         }
@@ -527,12 +490,12 @@ final class Project
             ? InstalledVersions::getInstallPath('drupal/core')
             : null;
 
-        return $installed !== null && is_file($installed . '/lib/Drupal.php') ? self::normalize($installed) : null;
+        return $installed !== null && \is_file($installed . '/lib/Drupal.php') ? self::normalize($installed) : null;
     }
 
     private static function normalize(string $path): string
     {
-        $real = realpath($path);
+        $real = \realpath($path);
 
         return $real === false ? $path : $real;
     }
@@ -542,24 +505,24 @@ final class Project
      */
     private static function findInfoFiles(string $directory): array
     {
-        if (!is_dir($directory)) {
+        if (!\is_dir($directory)) {
             return [];
         }
 
-        $iterator = new RecursiveIteratorIterator(new RecursiveCallbackFilterIterator(
-            new RecursiveDirectoryIterator(self::normalize($directory), FilesystemIterator::SKIP_DOTS),
-            static fn(mixed $file): bool => $file instanceof SplFileInfo && ($file->isDir()
-                ? !in_array($file->getFilename(), self::SKIPPED, true)
-                : str_ends_with($file->getFilename(), '.info.yml')),
+        $iterator = new \RecursiveIteratorIterator(new \RecursiveCallbackFilterIterator(
+            new \RecursiveDirectoryIterator(self::normalize($directory), \FilesystemIterator::SKIP_DOTS),
+            static fn(mixed $file): bool => $file instanceof \SplFileInfo && ($file->isDir()
+                ? !\in_array($file->getFilename(), self::SKIPPED, true)
+                : \str_ends_with($file->getFilename(), '.info.yml')),
         ));
 
         $files = [];
-        /** @var SplFileInfo $file */
+        /** @var \SplFileInfo $file */
         foreach ($iterator as $file) {
             $files[] = $file->getPathname();
         }
 
-        sort($files);
+        \sort($files);
 
         return $files;
     }

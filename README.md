@@ -114,5 +114,6 @@ Report a vulnerability in a module to the [Drupal Security Team](https://www.dru
 
 ```shell
 composer install
-composer check   # Psalm on the plugin itself, then the fixtures in tests/psalm
+composer cs      # fix the code style of the plugin
+composer check   # code style, Psalm on the plugin itself, then the fixtures in tests/psalm
 ```

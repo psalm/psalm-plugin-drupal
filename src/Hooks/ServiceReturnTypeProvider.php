@@ -4,14 +4,11 @@ declare(strict_types=1);
 
 namespace Psalm\DrupalPlugin\Hooks;
 
-use Override;
 use Psalm\DrupalPlugin\Project;
 use Psalm\Plugin\EventHandler\Event\MethodReturnTypeProviderEvent;
 use Psalm\Plugin\EventHandler\MethodReturnTypeProviderInterface;
 use Psalm\Type\Atomic\TNamedObject;
 use Psalm\Type\Union;
-
-use function count;
 
 /**
  * `\Drupal::service('renderer')` and `$container->get('renderer')` return the class that *.services.yml gives the id.
@@ -25,7 +22,7 @@ final class ServiceReturnTypeProvider implements MethodReturnTypeProviderInterfa
         self::$project = $project;
     }
 
-    #[Override]
+    #[\Override]
     public static function getClassLikeNames(): array
     {
         return [
@@ -36,13 +33,13 @@ final class ServiceReturnTypeProvider implements MethodReturnTypeProviderInterfa
         ];
     }
 
-    #[Override]
+    #[\Override]
     public static function getMethodReturnType(MethodReturnTypeProviderEvent $event): ?Union
     {
         $method = $event->getMethodNameLowercase();
         $arguments = $event->getCallArgs();
         // The second argument of get() can ask for null instead of an exception
-        if (($method !== 'get' && $method !== 'service') || count($arguments) !== 1) {
+        if (($method !== 'get' && $method !== 'service') || \count($arguments) !== 1) {
             return null;
         }
 

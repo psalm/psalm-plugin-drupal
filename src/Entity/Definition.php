@@ -20,6 +20,5 @@ final class Definition
         public readonly string $type,
         public readonly ?string $target = null,
         public readonly bool $has_class = false,
-    ) {
-    }
+    ) {}
 }

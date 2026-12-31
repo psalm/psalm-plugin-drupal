@@ -1,0 +1,52 @@
+name: Code style
+
+# Fixes the code style and commits it to the branch of the PR. The check itself is `composer check` in ci.yml.
+
+on:
+  pull_request:
+    paths:
+      - '**.php'
+      - 'composer.json'
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  fix:
+    name: Fix code style
+    # The token of a PR from a fork or from Dependabot is read-only.
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write # push the fix to the branch
+    steps:
+      # The push below needs the persisted token, and the job uploads no artifacts.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 # zizmor: ignore[artipacked]
+        with:
+          # The SHA, not the branch: a push that lands mid-run must not be mixed into the fix.
+          ref: ${{ github.event.pull_request.head.sha }}
+
+      # The same PHP and dependencies as the `highest` job of ci.yml, so that the fix and the check agree.
+      - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
+        with:
+          php-version: '8.6'
+          coverage: none
+
+      - run: composer update --no-interaction --no-progress
+
+      - run: composer cs
+
+      - id: commit
+        uses: stefanzweifel/git-auto-commit-action@ba8f12b1ba51822476f48735ae8e6308bd9f8be6 # v7.3.1
+        with:
+          commit_message: 'style: apply PHP-CS-Fixer'
+          commit_author: 'GitHub Actions <actions@github.com>'
+          # A detached SHA is checked out, so the branch must be named.
+          branch: ${{ github.head_ref }}
+
+      - if: steps.commit.outputs.changes_detected == 'true'
+        run: echo 'GitHub does not start workflows on its own for a commit made with the default token, so approve them in the PR or run CI again with a new push or by closing and reopening the PR.' >> "$GITHUB_STEP_SUMMARY"

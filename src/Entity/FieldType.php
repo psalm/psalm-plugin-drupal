@@ -16,6 +16,5 @@ final class FieldType
     public function __construct(
         public readonly string $class,
         public readonly string $list_class,
-    ) {
-    }
+    ) {}
 }

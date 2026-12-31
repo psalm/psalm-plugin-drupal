@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Psalm\DrupalPlugin\Hooks;
 
-use Override;
 use PhpParser\Node\Expr;
 use PhpParser\Node\Expr\MethodCall;
 use PhpParser\Node\Expr\PropertyFetch;
@@ -29,10 +28,6 @@ use Psalm\Type\Atomic\TGenericObject;
 use Psalm\Type\Atomic\TNamedObject;
 use Psalm\Type\Atomic\TNull;
 use Psalm\Type\Union;
-
-use function array_keys;
-use function str_starts_with;
-use function strtolower;
 
 /**
  * `$node->title` and `$node->get('title')` are lists of field items, and `$node->title->value` is a property of the
@@ -81,17 +76,17 @@ final class EntityFieldTypes implements
         self::$entity_types = $entity_types;
         self::$entities = [];
         foreach (self::ENTITIES as $class) {
-            self::$entities[strtolower($class)] = true;
+            self::$entities[\strtolower($class)] = true;
         }
 
         self::$classes = [];
         foreach (self::LISTS_AND_ITEMS as $class) {
-            self::$classes[strtolower($class)] = true;
+            self::$classes[\strtolower($class)] = true;
         }
 
         foreach ($entity_types->field_types as $type) {
-            self::$classes[strtolower($type->class)] = true;
-            self::$classes[strtolower($type->list_class)] = true;
+            self::$classes[\strtolower($type->class)] = true;
+            self::$classes[\strtolower($type->list_class)] = true;
         }
 
         foreach ($entity_types->types as $type) {
@@ -99,11 +94,11 @@ final class EntityFieldTypes implements
                 continue;
             }
 
-            self::$entities[strtolower($type->class)] = true;
+            self::$entities[\strtolower($type->class)] = true;
             foreach ($type->interfaces as $interface) {
                 // An entity can also implement an interface that has nothing to do with entities
-                if (str_starts_with($interface, 'Drupal\\')) {
-                    self::$entities[strtolower($interface)] = true;
+                if (\str_starts_with($interface, 'Drupal\\')) {
+                    self::$entities[\strtolower($interface)] = true;
                 }
             }
         }
@@ -116,16 +111,16 @@ final class EntityFieldTypes implements
      */
     public static function hasMagicFields(string $class): bool
     {
-        return isset(self::$classes[strtolower($class)]);
+        return isset(self::$classes[\strtolower($class)]);
     }
 
-    #[Override]
+    #[\Override]
     public static function getClassLikeNames(): array
     {
-        return array_keys(self::$classes);
+        return \array_keys(self::$classes);
     }
 
-    #[Override]
+    #[\Override]
     public static function doesPropertyExist(PropertyExistenceProviderEvent $event): ?bool
     {
         // Psalm looks for the declaration of a property that exists when code writes to it, and also after it asked
@@ -137,7 +132,7 @@ final class EntityFieldTypes implements
                 : null;
     }
 
-    #[Override]
+    #[\Override]
     public static function isPropertyVisible(PropertyVisibilityProviderEvent $event): ?bool
     {
         return $event->isReadMode() && self::isMagic($event->getFqClasslikeName(), $event->getPropertyName())
@@ -145,7 +140,7 @@ final class EntityFieldTypes implements
             : null;
     }
 
-    #[Override]
+    #[\Override]
     public static function getPropertyType(PropertyTypeProviderEvent $event): ?Union
     {
         $class = $event->getFqClasslikeName();
@@ -154,19 +149,19 @@ final class EntityFieldTypes implements
             return null;
         }
 
-        return isset(self::$entities[strtolower($class)])
+        return isset(self::$entities[\strtolower($class)])
             ? self::getFieldType($class, $name) ?? Type::getMixed()
             : self::getItemPropertyType($class, $name);
     }
 
-    #[Override]
+    #[\Override]
     public static function getMethodReturnType(MethodReturnTypeProviderEvent $event): ?Union
     {
         $argument = $event->getCallArgs()[0]->value ?? null;
         $class = $event->getCalledFqClasslikeName() ?? $event->getFqClasslikeName();
         if ($event->getMethodNameLowercase() !== 'get'
             || $argument === null
-            || !isset(self::$entities[strtolower($event->getFqClasslikeName())])
+            || !isset(self::$entities[\strtolower($event->getFqClasslikeName())])
         ) {
             return null;
         }
@@ -181,7 +176,7 @@ final class EntityFieldTypes implements
     /**
      * What the class of a list or an item does not tell: the class of the items, and the entity that a field refers to
      */
-    #[Override]
+    #[\Override]
     public static function afterExpressionAnalysis(AfterExpressionAnalysisEvent $event): ?bool
     {
         $fetch = $event->getExpr();
@@ -213,7 +208,7 @@ final class EntityFieldTypes implements
         } elseif ($list instanceof TGenericObject
             && isset($list->type_params[0])
             && self::isMagic($list->value, $name)
-            && !isset(self::$entities[strtolower($list->value)])
+            && !isset(self::$entities[\strtolower($list->value)])
         ) {
             foreach ($list->type_params[0]->getAtomicTypes() as $item) {
                 if ($item instanceof TNamedObject && $item->value !== self::ITEM) {
@@ -239,7 +234,7 @@ final class EntityFieldTypes implements
             $name = $expr->name->name;
         } elseif ($expr instanceof MethodCall
             && $expr->name instanceof Identifier
-            && strtolower($expr->name->name) === 'get'
+            && \strtolower($expr->name->name) === 'get'
             && !$expr->isFirstClassCallable()
         ) {
             $argument = $expr->getArgs()[0]->value ?? null;
@@ -277,7 +272,7 @@ final class EntityFieldTypes implements
         }
 
         // Drupal adds this prefix to the fields that a site builder creates
-        return str_starts_with($name, 'field_')
+        return \str_starts_with($name, 'field_')
             ? new Union([new TGenericObject(self::LIST, [new Union([new TNamedObject(self::ITEM)])])])
             : null;
     }

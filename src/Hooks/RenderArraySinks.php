@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Psalm\DrupalPlugin\Hooks;
 
-use Override;
 use PhpParser\Node\Expr;
 use PhpParser\Node\Expr\Array_;
 use PhpParser\Node\Scalar\String_;
@@ -12,8 +11,6 @@ use Psalm\CodeLocation;
 use Psalm\Plugin\EventHandler\AfterExpressionAnalysisInterface;
 use Psalm\Plugin\EventHandler\Event\AfterExpressionAnalysisEvent;
 use Psalm\Type\TaintKind;
-
-use function str_starts_with;
 
 /**
  * The keys of a render array that run what they are given.
@@ -35,7 +32,7 @@ final class RenderArraySinks implements AfterExpressionAnalysisInterface
         '#value_callback' => true,
     ];
 
-    #[Override]
+    #[\Override]
     public static function afterExpressionAnalysis(AfterExpressionAnalysisEvent $event): ?bool
     {
         $array = $event->getExpr();
@@ -45,7 +42,7 @@ final class RenderArraySinks implements AfterExpressionAnalysisInterface
 
         $values = [];
         foreach ($array->items as $item) {
-            if ($item->key instanceof String_ && str_starts_with($item->key->value, '#')) {
+            if ($item->key instanceof String_ && \str_starts_with($item->key->value, '#')) {
                 $values[$item->key->value] = $item->value;
             }
         }

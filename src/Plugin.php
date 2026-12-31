@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Psalm\DrupalPlugin;
 
-use Override;
 use Psalm\DrupalPlugin\Entity\EntityTypes;
 use Psalm\Internal\Analyzer\FileAnalyzer;
 use Psalm\Internal\Scanner\FileScanner;
@@ -14,11 +13,6 @@ use Psalm\Plugin\PluginFileExtensionsInterface;
 use Psalm\Plugin\PluginFileReads;
 use Psalm\Plugin\PluginFileReadsInterface;
 use Psalm\PluginRegistrationSocket;
-use SimpleXMLElement;
-
-use function array_combine;
-use function array_values;
-use function class_exists;
 
 /**
  * @api
@@ -42,8 +36,8 @@ final class Plugin implements PluginEntryPointInterface, PluginFileExtensionsInt
     /** The extensions of PHP files in Drupal, besides .php */
     private const FILE_EXTENSIONS = ['module', 'inc', 'install', 'theme', 'profile', 'engine'];
 
-    #[Override]
-    public function __invoke(PluginRegistrationSocket $registration, ?SimpleXMLElement $config = null): void
+    #[\Override]
+    public function __invoke(PluginRegistrationSocket $registration, ?\SimpleXMLElement $config = null): void
     {
         $root = (string) ($config->drupalRoot ?? '');
         $directory = (string) ($config->configDirectory ?? '');
@@ -69,7 +63,7 @@ final class Plugin implements PluginEntryPointInterface, PluginFileExtensionsInt
         Hooks\EntityFieldTypes::configure($entity_types, $registration->codebase);
 
         foreach (self::HANDLERS as $handler) {
-            class_exists($handler); // Psalm only registers a class that is already loaded
+            \class_exists($handler); // Psalm only registers a class that is already loaded
             $registration->registerHooksFromClass($handler);
         }
 
@@ -78,15 +72,15 @@ final class Plugin implements PluginEntryPointInterface, PluginFileExtensionsInt
         $codebase->all_functions_global = true;
         $codebase->all_constants_global = true;
         $files = $project->getProceduralFiles();
-        $codebase->scanner->addFilesToShallowScan(array_combine($files, $files));
+        $codebase->scanner->addFilesToShallowScan(\array_combine($files, $files));
 
-        foreach ([...array_values($project->getServices()), ...$entity_types->getClasses()] as $class) {
+        foreach ([...\array_values($project->getServices()), ...$entity_types->getClasses()] as $class) {
             $codebase->queueClassLikeForScanning($class, false, false);
         }
     }
 
-    #[Override]
-    public function processFileExtensions(FileExtensionsInterface $fileExtensions, ?SimpleXMLElement $config = null): void
+    #[\Override]
+    public function processFileExtensions(FileExtensionsInterface $fileExtensions, ?\SimpleXMLElement $config = null): void
     {
         foreach (self::FILE_EXTENSIONS as $extension) {
             $fileExtensions->addFileTypeScanner($extension, FileScanner::class);
@@ -94,8 +88,8 @@ final class Plugin implements PluginEntryPointInterface, PluginFileExtensionsInt
         }
     }
 
-    #[Override]
-    public function getFileReads(?SimpleXMLElement $config = null): PluginFileReads
+    #[\Override]
+    public function getFileReads(?\SimpleXMLElement $config = null): PluginFileReads
     {
         // Where core and the modules are depends on the project, so this cannot be a complete list
         return PluginFileReads::atLeast([]);

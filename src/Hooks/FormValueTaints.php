@@ -4,16 +4,11 @@ declare(strict_types=1);
 
 namespace Psalm\DrupalPlugin\Hooks;
 
-use Override;
 use Psalm\Codebase;
 use Psalm\CodeLocation;
 use Psalm\DrupalPlugin\Project;
 use Psalm\Plugin\EventHandler\AfterMethodCallAnalysisInterface;
 use Psalm\Plugin\EventHandler\Event\AfterMethodCallAnalysisEvent;
-
-use function explode;
-use function str_ends_with;
-use function strtolower;
 
 /**
  * What a visitor submits in a form is input: Drupal validates the values, but text stays the text of the visitor.
@@ -40,15 +35,15 @@ final class FormValueTaints implements AfterMethodCallAnalysisInterface
         self::$restricted_forms = $project->getRestrictedForms();
     }
 
-    #[Override]
+    #[\Override]
     public static function afterMethodCallAnalysis(AfterMethodCallAnalysisEvent $event): void
     {
-        [$class, $method] = explode('::', $event->getMethodId(), 2) + [1 => ''];
+        [$class, $method] = \explode('::', $event->getMethodId(), 2) + [1 => ''];
         $type = $event->getReturnTypeCandidate();
         $codebase = $event->getCodebase();
         $source = $event->getStatementsSource();
         if ($type === null
-            || !isset(self::METHODS[strtolower($method)])
+            || !isset(self::METHODS[\strtolower($method)])
             || !$codebase->tracksTaintFlow($source)
             || !self::isA($codebase, $class, self::FORM_STATE)
         ) {
@@ -59,7 +54,7 @@ final class FormValueTaints implements AfterMethodCallAnalysisInterface
         if (($context->self !== null && self::isConfiguration($codebase, $context->self))
             // In a trait for plugins, the class is the trait
             || ($context->calling_method_id !== null
-                && str_ends_with($context->calling_method_id, 'configurationform'))
+                && \str_ends_with($context->calling_method_id, 'configurationform'))
         ) {
             return;
         }
@@ -73,7 +68,7 @@ final class FormValueTaints implements AfterMethodCallAnalysisInterface
 
     private static function isConfiguration(Codebase $codebase, string $class): bool
     {
-        return isset(self::$restricted_forms[strtolower($class)])
+        return isset(self::$restricted_forms[\strtolower($class)])
             || self::isA($codebase, $class, self::CONFIG_FORM)
             || self::isA($codebase, $class, self::PLUGIN_FORM)
             || (self::isA($codebase, $class, self::ENTITY_FORM)
@@ -82,7 +77,7 @@ final class FormValueTaints implements AfterMethodCallAnalysisInterface
 
     private static function isA(Codebase $codebase, string $class, string $parent): bool
     {
-        return strtolower($class) === strtolower($parent)
+        return \strtolower($class) === \strtolower($parent)
             || ($codebase->classOrInterfaceExists($class)
                 && $codebase->classOrInterfaceExists($parent)
                 && ($codebase->classExtends($class, $parent) || $codebase->classImplements($class, $parent)));

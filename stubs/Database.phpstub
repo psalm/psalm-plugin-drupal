@@ -60,9 +60,9 @@ interface ConditionInterface
 interface ExtendableInterface
 {
     /**
-     * @template T of ExtendableInterface
+     * @template T of object
      * @param class-string<T> $extender_name
-     * @return T
+     * @return (T is ExtendableInterface ? T : ExtendableInterface)
      */
     public function extend($extender_name);
 }

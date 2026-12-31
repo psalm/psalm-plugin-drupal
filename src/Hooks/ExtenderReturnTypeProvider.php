@@ -6,6 +6,7 @@ namespace Psalm\DrupalPlugin\Hooks;
 
 use Psalm\Plugin\EventHandler\Event\MethodReturnTypeProviderEvent;
 use Psalm\Plugin\EventHandler\MethodReturnTypeProviderInterface;
+use Psalm\Type\Atomic\TLiteralClassString;
 use Psalm\Type\Atomic\TNamedObject;
 use Psalm\Type\Union;
 
@@ -34,11 +35,13 @@ final class ExtenderReturnTypeProvider implements MethodReturnTypeProviderInterf
 
         $source = $event->getSource();
         $name = $source->getNodeTypeProvider()->getType($argument->value);
-        if ($name === null || !$name->isSingleStringLiteral()) {
+        $literal = $name !== null && $name->isSingleStringLiteral() ? $name->getSingleStringLiteral() : null;
+        // The stub knows what `::class` gives
+        if ($literal === null || $literal instanceof TLiteralClassString) {
             return null;
         }
 
-        $class = \ltrim($name->getSingleStringLiteral()->value, '\\');
+        $class = \ltrim($literal->value, '\\');
         $codebase = $source->getCodebase();
         if (
             !$codebase->classExists($class)

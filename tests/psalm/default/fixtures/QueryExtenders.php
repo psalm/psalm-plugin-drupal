@@ -39,5 +39,16 @@ function strings(Connection $database, Select $select, string $extender): void
     assertType('\Drupal\Core\Database\Query\ExtendableInterface', $select->extend('stdClass'));
     // error: ArgumentTypeCoercion
     assertType('\Drupal\Core\Database\Query\ExtendableInterface', $select->extend($extender));
-    $select->extend(\stdClass::class); // error: InvalidArgument
+}
+
+/**
+ * Core documents any class-string
+ *
+ * @param class-string $extender
+ */
+function anyClassString(Select $select, string $extender): void
+{
+    $query = $select->extend($extender);
+    assertType('\Drupal\Core\Database\Query\ExtendableInterface', $query);
+    assertType('\Drupal\Core\Database\Query\ExtendableInterface', $query->extend($extender));
 }

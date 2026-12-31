@@ -1,0 +1,29 @@
+name: Silence check
+
+# No `paths`: a required check of a skipped workflow stays pending forever.
+on:
+  pull_request: null
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  silence_check:
+    name: Fixed, not silenced
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # The merge commit of the pull request and, as its first parent, the base branch.
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      # The PHP of the runner image is enough: the script needs no Composer package.
+      - name: Look for what the change silences
+        run: php bin/ci/silence-check.php HEAD^1

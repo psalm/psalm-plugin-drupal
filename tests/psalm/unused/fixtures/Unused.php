@@ -56,6 +56,46 @@ namespace Drupal\example\Controller {
         }
     }
 
+    abstract class ReportServiceBase
+    {
+        public function inherited(): void
+        {
+        }
+
+        public function forgottenInherited(): void // error: PossiblyUnusedMethod
+        {
+        }
+    }
+
+    final class ReportServiceController extends ReportServiceBase
+    {
+        public function build(): void
+        {
+        }
+
+        public function title(): void
+        {
+        }
+
+        public function access(): void
+        {
+        }
+
+        /** @return array<never, never> */
+        public function routes(): array
+        {
+            return [];
+        }
+
+        public function singleColon(): void
+        {
+        }
+
+        public function forgotten(): void // error: PossiblyUnusedMethod
+        {
+        }
+    }
+
     final class ForgottenController // error: UnusedClass "ForgottenController is never used"
     {
     }
@@ -63,6 +103,16 @@ namespace Drupal\example\Controller {
     #[AsCommand(name: 'example:misplaced')]
     final class MisplacedCommand // error: UnusedClass "MisplacedCommand is never used"
     {
+    }
+}
+
+namespace Acme\Report {
+    /** No info.yml has this namespace, only a route names the method */
+    final class Report
+    {
+        public function build(): void
+        {
+        }
     }
 }
 

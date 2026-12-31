@@ -59,6 +59,7 @@ The plugin looks for Drupal in the directory of `psalm.xml`, in `web`, `docroot`
 - Knows the functions and constants of `core/includes` and of `.module`, `.install`, `.profile` and `.theme` files.
 - Gives `\Drupal::service('renderer')` and `$container->get('renderer')` the class from `*.services.yml`, also through `alias` and `parent`.
 - Knows that `Url::toString()`, `generateFromRoute()` of the URL generator and `assemble()` of the unrouted URL assembler return a `string`, and a `GeneratedUrl` only if you ask for the metadata.
+- Allows translated text and other Drupal markup to be joined with strings using `.` and `.=`.
 - Reads the entity types and field types of core, contributed and custom modules:
 
 ```php
@@ -86,7 +87,7 @@ Psalm knows a field if the entity class defines it in `baseFieldDefinitions()`, 
 | Reported | Not reported |
 |---|---|
 | `Markup::create()`, `FormattableMarkup`, `Response` | `#markup`, `#prefix`, `#suffix`: the renderer filters them |
-| `Connection::query()`, `where()`, `having()`, `addExpression()`, joins | placeholders and `condition()` |
+| `Connection::query()`, `where()`, `having()`, `addExpression()`, `expression()`, joins | placeholders and `condition()` |
 | `#template` of an `inline_template` | its `#context` |
 | `#pre_render`, `#lazy_builder` and other callbacks in a render array | |
 | `TrustedRedirectResponse`, also through `Url::fromUri()` and `assemble()` (not for `base:` URIs) | `RedirectResponse`: Drupal keeps it on the site |
@@ -103,6 +104,7 @@ These count as used:
 - routes and console commands, by their attribute
 - hooks with `#[Hook]`, on a class or a method, and the methods of event subscribers
 - callbacks such as `'::submitForm'` and `[static::class, 'process']`
+- the properties of plugin attributes, plugin annotations and validation constraints, and those that `config_export` of a configuration entity names
 
 ## Limitations
 

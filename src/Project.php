@@ -34,8 +34,8 @@ final class Project
     /** @var array<string, string>|null service id => class */
     private ?array $services = null;
 
-    /** @var list<array<array-key, mixed>>|null */
-    private ?array $routes = null;
+    /** @var array<string, array<array-key, mixed>>|null routing file => its content */
+    private ?array $routing = null;
 
     /** @var list<string>|null */
     private ?array $restricted_permissions = null;
@@ -189,13 +189,34 @@ final class Project
                     continue;
                 }
 
-                foreach (self::getRouteCallbacks($route) as $callback) {
+                foreach ($this->getRouteCallbacks($route) as $callback) {
                     $parameters[$callback][$parameter] = true;
                 }
             }
         }
 
         return $parameters;
+    }
+
+    /**
+     * The methods that routes name, also those that get no parameter of the path
+     *
+     * @return array<string, list<string>> routing file => `class::method` in lower case
+     */
+    public function getRouteMethods(): array
+    {
+        $methods = [];
+        foreach ($this->getRouting() as $file => $content) {
+            // Core calls each of them, whatever its key, to get more routes
+            $methods[$file] = $this->resolveCallbacks(self::getArray($content, 'route_callbacks') ?? []);
+        }
+
+        foreach ($this->getRoutes() as $file => $route) {
+            $access = self::getString(self::getArray($route, 'requirements') ?? [], '_custom_access');
+            \array_push($methods[$file], ...$this->getRouteCallbacks($route), ...$this->resolveCallbacks([$access]));
+        }
+
+        return $methods;
     }
 
     /**
@@ -225,22 +246,34 @@ final class Project
     }
 
     /**
-     * @return list<array<array-key, mixed>>
+     * @return iterable<string, array<array-key, mixed>> routing file => each of its routes
      */
-    private function getRoutes(): array
+    private function getRoutes(): iterable
     {
-        if ($this->routes !== null) {
-            return $this->routes;
-        }
-
-        $routes = [];
-        foreach ($this->extensions as $name => $directory) {
-            foreach (\array_filter(self::readYaml("$directory/$name.routing.yml"), \is_array(...)) as $route) {
-                $routes[] = $route;
+        foreach ($this->getRouting() as $file => $content) {
+            unset($content['route_callbacks']);
+            foreach (\array_filter($content, \is_array(...)) as $route) {
+                yield $file => $route;
             }
         }
+    }
 
-        return $this->routes = $routes;
+    /**
+     * @return array<string, array<array-key, mixed>> routing file => its content
+     */
+    private function getRouting(): array
+    {
+        if ($this->routing !== null) {
+            return $this->routing;
+        }
+
+        $routing = [];
+        foreach ($this->extensions as $name => $directory) {
+            $file = "$directory/$name.routing.yml";
+            $routing[$file] = self::readYaml($file);
+        }
+
+        return $this->routing = $routing;
     }
 
     /**
@@ -393,16 +426,10 @@ final class Project
      * @param array<array-key, mixed> $route
      * @return list<string>
      */
-    private static function getRouteCallbacks(array $route): array
+    private function getRouteCallbacks(array $route): array
     {
         $defaults = self::getArray($route, 'defaults') ?? [];
-        $callbacks = [];
-        foreach (['_controller', '_title_callback'] as $key) {
-            $callback = self::getString($defaults, $key);
-            if ($callback !== null && \str_contains($callback, '::')) {
-                $callbacks[] = \strtolower(\ltrim($callback, '\\'));
-            }
-        }
+        $callbacks = $this->resolveCallbacks([$defaults['_controller'] ?? null, $defaults['_title_callback'] ?? null]);
 
         // FormBuilder passes them to the form after $form and $form_state
         $form = self::getString($defaults, '_form');
@@ -411,6 +438,29 @@ final class Project
         }
 
         return $callbacks;
+    }
+
+    /**
+     * `Class::method` and `service:method` as `class::method` in lower case. Before `::` the name is taken for a class,
+     * as core calls a static method without the container. Before one colon it is a service, or a class if there is no
+     * such service.
+     *
+     * @param array<array-key, mixed> $callbacks
+     * @return list<string>
+     */
+    private function resolveCallbacks(array $callbacks): array
+    {
+        $methods = [];
+        foreach (\array_filter($callbacks, \is_string(...)) as $callback) {
+            $parts = \explode(':', $callback);
+            if (\str_contains($callback, '::')) {
+                $methods[] = \strtolower(\ltrim($callback, '\\'));
+            } elseif (\count($parts) === 2) {
+                $methods[] = \strtolower(($this->getServiceClass($parts[0]) ?? \ltrim($parts[0], '\\')) . '::' . $parts[1]);
+            }
+        }
+
+        return $methods;
     }
 
     /**

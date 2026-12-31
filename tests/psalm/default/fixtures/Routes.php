@@ -29,3 +29,47 @@ final class HelloController
         Markup::create($name);
     }
 }
+
+/** The routes name it as a service */
+final class ReportServiceController
+{
+    public function build(string $name, string $item): void
+    {
+        Markup::create($name); // error: TaintedHtml "Detected tainted HTML"
+        Markup::create($item);
+    }
+
+    public function title(string $name): void
+    {
+        Markup::create($name); // error: TaintedHtml "Detected tainted HTML"
+    }
+
+    /** Only for administrators */
+    public function admin(string $name): void
+    {
+        Markup::create($name);
+    }
+
+    public function singleColon(string $name): void
+    {
+        Markup::create($name); // error: TaintedHtml "Detected tainted HTML"
+    }
+}
+
+/** A service has the name of this class, but the route names the class */
+final class NamedController
+{
+    public static function build(string $name): void
+    {
+        Markup::create($name); // error: TaintedHtml "Detected tainted HTML"
+    }
+}
+
+/** The class of that service, which no route calls */
+final class OtherController
+{
+    public static function build(string $name): void
+    {
+        Markup::create($name);
+    }
+}

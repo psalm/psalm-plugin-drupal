@@ -26,3 +26,38 @@ example.admin_form:
     _form: '\Drupal\example\Form\AdminForm'
   requirements:
     _permission: 'use example,administer example'
+example.report:
+  path: '/report/{name}/{item}'
+  defaults:
+    _controller: 'example.report:build'
+    _title_callback: 'example.report_alias:title'
+  requirements:
+    _permission: 'use example'
+  options:
+    parameters:
+      item:
+        type: 'example_item'
+example.report.admin:
+  path: '/admin/report/{name}'
+  defaults:
+    _controller: 'example.report:admin'
+  requirements:
+    _permission: 'administer example'
+example.report.single_colon:
+  path: '/report/class/{name}'
+  defaults:
+    _controller: '\Drupal\example\Controller\ReportServiceController:singleColon'
+  requirements:
+    _permission: 'use example'
+example.unknown_service:
+  path: '/unknown/{name}'
+  defaults:
+    _controller: 'example.unknown:build'
+  requirements:
+    _permission: 'use example'
+example.named:
+  path: '/named/{name}'
+  defaults:
+    _controller: 'Drupal\example\Controller\NamedController::build'
+  requirements:
+    _permission: 'use example'

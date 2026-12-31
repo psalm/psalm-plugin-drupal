@@ -7,6 +7,7 @@ namespace Drupal\example\Taints;
 use Drupal\Component\Utility\Html;
 use Drupal\Component\Utility\Xss;
 use Drupal\Core\Database\Connection;
+use Drupal\Core\Database\Query\Update;
 use Drupal\Core\File\FileSystemInterface;
 use Drupal\Core\Render\Markup;
 use Drupal\Core\Routing\TrustedRedirectResponse;
@@ -26,6 +27,24 @@ function database(Connection $database, Request $request): void
     $select->addExpression("MAX($name)"); // error: TaintedSql "Detected tainted SQL"
     $select->where("u.name = '$name'"); // error: TaintedSql "Detected tainted SQL"
     $select->condition('u.name', $name);
+    $select->addJoin('LEFT', 'users', 'm', "m.name = '$name'"); // error: TaintedSql "Detected tainted SQL"
+    $select->addJoin($name, 'users', 'm', 'm.uid = u.uid'); // error: TaintedSql "Detected tainted SQL"
+    $select->addJoin('LEFT', 'users', 'm', 'm.name = :name', [':name' => $name]);
+
+    $database->update('users')->expression('score', "score + $name"); // error: TaintedSql "Detected tainted SQL"
+    $database->update('users')->expression('score', 'score + :score', [':score' => $name]);
+    $database->update('users')->expression('score', $select);
+    $database->merge('users')->expression('score', "score + $name"); // error: TaintedSql "Detected tainted SQL"
+    $database->merge('users')->expression('score', 'score + :score', [':score' => $name]);
+}
+
+/** The stub keeps the properties that the constructor sets */
+final class UpdateUsers extends Update
+{
+    public function __construct(Connection $database)
+    {
+        parent::__construct($database, 'users');
+    }
 }
 
 function html(Request $request): void

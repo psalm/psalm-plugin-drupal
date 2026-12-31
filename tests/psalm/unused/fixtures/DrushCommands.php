@@ -15,7 +15,7 @@ namespace Drush\Attributes {
     #[\Attribute(\Attribute::TARGET_METHOD)]
     final class Hook
     {
-        public function __construct(public string $type) {}
+        public function __construct(public string $type, public ?string $target = null) {}
     }
 
     /** @api */
@@ -31,6 +31,12 @@ namespace Drupal\example\Shared {
     {
         /** @command shop:trait */
         public function fromTrait(): void {}
+
+        /** @command shop:promoted */
+        protected function promoted(): void {}
+
+        /** @command shop:demoted */
+        public function demoted(): void {} // error: PossiblyUnusedMethod "ShopCommands::demoted"
     }
 }
 
@@ -44,7 +50,10 @@ namespace Drupal\example\Drush\Commands {
 
     final class ShopCommands
     {
-        use ReportCommands;
+        use ReportCommands {
+            promoted as public;
+            demoted as protected;
+        }
 
         // Drush reads the return value
         #[CLI\Command(name: 'shop:cleanup')]
@@ -112,8 +121,25 @@ namespace Drupal\example\Drush\Hooks {
 
     final class ShopHooks
     {
-        #[CLI\Hook(type: 'init')]
-        public function init(): void {}
+        #[CLI\Hook(type: 'validate', target: 'shop:cleanup')]
+        public function validate(): void {}
+    }
+}
+
+namespace Drupal\example\Drush {
+    final class TopCommands
+    {
+        /** @command shop:top */
+        public function top(): void {}
+    }
+}
+
+// Drush does not search every directory of Drush
+namespace Drupal\example\Drush\Internal {
+    final class Helper
+    {
+        /** @command shop:internal */
+        public function internal(): void {} // error: PossiblyUnusedMethod "Helper::internal"
     }
 }
 

@@ -141,7 +141,9 @@ final class UsedByDrupal implements AfterCodebasePopulatedInterface
             }
         }
 
-        $has_commands = $kind === 'Commands' || $kind === 'Drush';
+        // In `Drush` itself Drush searches no directory but these two
+        $has_commands = $kind === 'Commands'
+            || ($kind === 'Drush' && (!isset($namespace[4]) || \in_array($namespace[3], ['Commands', 'Hooks'], true)));
 
         // With the methods of traits and parents, which core also finds on the class
         foreach ($storage->declaring_method_ids as $name => $method_id) {
@@ -151,8 +153,10 @@ final class UsedByDrupal implements AfterCodebasePopulatedInterface
                 continue;
             }
 
+            // `use T { report as public; }` leaves the visibility of the trait in the storage of the method
+            $visibility = $storage->trait_visibility_map[$name] ?? $method->visibility;
             // Not addReferenceToFunctionLike(): Drush also reads what a command returns
-            if ($has_commands && self::isDrushMethod($codebase, $method)) {
+            if ($has_commands && $visibility === 1 && self::isDrushMethod($codebase, $method)) {
                 $codebase->methodExists($storage->name . '::' . $name, source_file_path: $info);
             }
 
@@ -244,7 +248,7 @@ final class UsedByDrupal implements AfterCodebasePopulatedInterface
     /** Whether Drush runs the method as a command or around one */
     private static function isDrushMethod(Codebase $codebase, MethodStorage $method): bool
     {
-        if ($method->visibility !== 1 || $method->is_static) {
+        if ($method->is_static) {
             return false;
         }
 

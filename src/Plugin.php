@@ -32,6 +32,7 @@ final class Plugin implements PluginEntryPointInterface, PluginFileExtensionsInt
         Hooks\EntityStorageTypes::class,
         Hooks\EntityFieldTypes::class,
         Hooks\MagicFieldIssues::class,
+        Hooks\MarkupConcatenation::class,
         Hooks\InitializedByDrupal::class,
     ];
 

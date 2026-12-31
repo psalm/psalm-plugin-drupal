@@ -17,8 +17,8 @@ final class Project
 {
     /** Directories that never hold another extension, or only those of tests. Except `modules/config`, see below */
     private const SKIPPED = [
-        '.git', 'vendor', 'node_modules', 'src', 'tests', 'config', 'css', 'js', 'images', 'templates', 'assets',
-        'translations', 'files',
+        '.', '..', '.git', 'vendor', 'node_modules', 'src', 'tests', 'config', 'css', 'js', 'images', 'templates',
+        'assets', 'translations', 'files',
     ];
 
     /** Below `Drupal\`: the namespaces in core/tests */
@@ -72,9 +72,11 @@ final class Project
             $directories[] = $base_dir;
         }
 
+        $project = \rtrim(self::normalize($base_dir), \DIRECTORY_SEPARATOR) . \DIRECTORY_SEPARATOR;
+        $visited = [];
         $extensions = [];
         foreach ($directories as $directory) {
-            foreach (self::findInfoFiles($directory) as $file) {
+            foreach (self::findInfoFiles($directory, $project, $visited) as $file) {
                 $extensions[\basename($file, '.info.yml')] ??= \dirname($file);
             }
         }
@@ -641,31 +643,88 @@ final class Project
     }
 
     /**
-     * @return list<string>
+     * Follows links, as Composer links the packages of path repositories. An extension has its real directory, that
+     * of the files that Psalm analyzes. The order is that of the installed paths, as it decides which of two
+     * extensions of a name, or of two definitions of a service, wins.
+     *
+     * @param string $project the real directory of psalm.xml, with a trailing separator
+     * @param array<string, true> $visited the directories walked by any call, so that a circle of links ends
+     * @return array<string, string> installed path of an info file => its real path
      */
-    private static function findInfoFiles(string $directory): array
+    private static function findInfoFiles(string $directory, string $project, array &$visited): array
     {
-        if (!\is_dir($directory)) {
-            return [];
-        }
-
-        $iterator = new \RecursiveIteratorIterator(new \RecursiveCallbackFilterIterator(
-            new \RecursiveDirectoryIterator(self::normalize($directory), \FilesystemIterator::SKIP_DOTS),
-            static fn(mixed $file): bool => $file instanceof \SplFileInfo && ($file->isDir()
-                // As Drupal does: a `config` directly in `modules` is not one of configuration, but core's config module
-                ? !\in_array($file->getFilename(), self::SKIPPED, true)
-                    || ($file->getFilename() === 'config' && \basename($file->getPath()) === 'modules')
-                : \str_ends_with($file->getFilename(), '.info.yml')),
-        ));
-
         $files = [];
-        /** @var \SplFileInfo $file */
-        foreach ($iterator as $file) {
-            $files[] = $file->getPathname();
+        $packages = [];
+        // Pairs of an installed path, with a trailing separator, and a real directory
+        $stack = \is_dir($directory) ? [[$directory . \DIRECTORY_SEPARATOR, self::normalize($directory)]] : [];
+        while ($stack !== []) {
+            [$installed, $current] = \array_pop($stack);
+            // A file system root is its own parent. Walking it would walk the whole disk.
+            if (isset($visited[$current]) || \dirname($current) === $current) {
+                continue;
+            }
+
+            $visited[$current] = true;
+            $directories = [];
+            foreach (self::readDirectory($current) as $name) {
+                // As Drupal does: a `config` directly in `modules` is not one of configuration, but core's config module.
+                // Behind a link, only one of the two paths may have the name `modules`.
+                if (\in_array($name, self::SKIPPED, true)
+                    && !($name === 'config' && (\basename($installed) === 'modules' || \basename($current) === 'modules'))
+                ) {
+                    continue;
+                }
+
+                $path = $current . \DIRECTORY_SEPARATOR . $name;
+                if (!\is_dir($path)) {
+                    // is_file() is false for a dead link
+                    if (\str_ends_with($name, '.info.yml') && \is_file($path)) {
+                        $files[$installed . $name] = $path;
+                    }
+                } elseif (!\is_link($path)) {
+                    $directories[$installed . $name . \DIRECTORY_SEPARATOR] = $path;
+                } else {
+                    // Outside the project only a package is followed
+                    $target = \realpath($path);
+                    if ($target !== false && !isset($visited[$target])
+                        && (\str_starts_with($target . \DIRECTORY_SEPARATOR, $project)
+                            || ($packages[$target] ??= self::holdsInfoFile($target)))
+                    ) {
+                        $directories[$installed . $name . \DIRECTORY_SEPARATOR] = $target;
+                    }
+                }
+            }
+
+            // Last on the stack is walked first: the order of the files, so that a directory with two names gets the
+            // one that comes first
+            \krsort($directories, \SORT_STRING);
+            foreach ($directories as $next => $real) {
+                $stack[] = [$next, $real];
+            }
         }
 
-        \sort($files);
+        \ksort($files, \SORT_STRING);
 
         return $files;
+    }
+
+    private static function holdsInfoFile(string $directory): bool
+    {
+        foreach (self::readDirectory($directory) as $name) {
+            if (\str_ends_with($name, '.info.yml') && \is_file($directory . \DIRECTORY_SEPARATOR . $name)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * @return list<string> the names in a directory, none if it cannot be read
+     */
+    private static function readDirectory(string $directory): array
+    {
+        // Asked first, as scandir() warns for such a directory
+        return \is_readable($directory) ? (\scandir($directory, \SCANDIR_SORT_NONE) ?: []) : [];
     }
 }

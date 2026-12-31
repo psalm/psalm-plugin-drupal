@@ -21,11 +21,9 @@ The plugin only reads the files of the project. It needs no installed site and n
 ## Installation
 
 ```shell
-composer require --dev psalm/plugin-drupal:dev-master
+composer require --dev psalm/plugin-drupal
 vendor/bin/psalm --init
 ```
-
-There is no release yet, so Composer needs `dev-master`.
 
 Init lists the custom modules, themes and profiles that exist, without their tests. Where there is no `custom` directory, it lists all of that kind but `contrib`. In the repository of a module, init lists its code and its submodules, without tests.
 

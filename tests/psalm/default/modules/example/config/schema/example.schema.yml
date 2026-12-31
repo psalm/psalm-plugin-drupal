@@ -1,0 +1,95 @@
+# Each entry is there for one rule of Drupal's TypedConfigManager
+example.settings:
+  type: example.base
+  mapping:
+    changed: {type: integer}
+    nested:
+      mapping:
+        changed: {type: boolean}
+    label: {type: required_label}
+    uri: {type: uri}
+    mail: {type: email}
+    weight: {type: weight}
+    time: {type: timestamp}
+    ratio: {type: float}
+    ignored: {type: ignore}
+    nowhere: {type: example.nowhere}
+    dynamic: {type: 'example.dynamic.[%parent.label]'}
+    menu: {type: 'example.dynamic.menu:main'}
+    # The mapping of the key replaces that of its type, as Drupal does not merge here
+    replaced:
+      type: example.dynamic.one
+      mapping:
+        own: {type: string}
+    names:
+      type: sequence
+      sequence: {type: string}
+    maybe:
+      type: sequence
+      sequence: {type: string, nullable: true}
+    rows:
+      type: sequence
+      sequence:
+        type: mapping
+        mapping:
+          size: {type: integer}
+    tree: {type: example.tree}
+
+example.dynamic.*:
+  type: mapping
+  mapping:
+    foreign: {type: string}
+
+example.dynamic.menu:*:
+  type: mapping
+  mapping:
+    level: {type: integer}
+
+example.tree:
+  type: sequence
+  sequence: {type: example.tree}
+
+example.itself:
+  type: example.itself
+
+example.item.*:
+  type: config_object
+  mapping:
+    one: {type: string}
+
+example.item.*.*:
+  type: config_object
+  mapping:
+    two: {type: string}
+
+example.item.special:
+  type: config_object
+  mapping:
+    special: {type: string}
+
+example.strict:
+  type: config_object
+  constraints:
+    FullyValidatable: ~
+  mapping:
+    text: {type: string}
+    optional: {type: string, requiredKey: false}
+    nullable: {type: string, nullable: true}
+    old: {type: string, deprecated: 'Use text'}
+    nested:
+      type: mapping
+      mapping:
+        size: {type: integer}
+    optional_nested:
+      type: mapping
+      requiredKey: false
+      mapping:
+        size: {type: integer}
+    names:
+      type: sequence
+      sequence: {type: string}
+
+example.twice:
+  type: config_object
+  mapping:
+    key: {type: string}

@@ -45,6 +45,8 @@ paths:
   "src/Hooks/Entity*": entities
   "src/Hooks/MagicFieldIssues.php": entities
   "src/Hooks/AssertedResults.php": entities
+  "src/Config/*": config
+  "src/Hooks/ConfigTypes.php": config
   "src/Hooks/MarkupConcatenation.php": forms theme
   "src/Hooks/ServiceReturnTypeProvider.php": services
   "src/Hooks/RouteParameterTaints.php": taint
@@ -58,6 +60,7 @@ paths:
   "src/Plugin.php": full
   "stubs/Entity.phpstub": entities
   "stubs/Field.phpstub": entities
+  "stubs/Config.phpstub": config
   "stubs/Url.phpstub": services
   "stubs/Database.phpstub": taint
   "stubs/File.phpstub": taint

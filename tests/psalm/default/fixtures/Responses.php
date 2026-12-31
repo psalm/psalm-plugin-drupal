@@ -34,7 +34,8 @@ function safeTypes(Request $request): array
     return [
         new Response($text, 200, ['Content-Type' => 'text/plain']),
         new Response($text, 200, ['content-TYPE' => 'Text/CSV; charset=utf-8']),
-        new Response($text, 200, ['content_type' => 'text/css']),
+        new Response($text, 200, ['content-type' => 'text/css']),
+        new Response($text, 200, ['Content-Type' => 'text/csv; delimiter=","']),
         new Response($text, 200, ['X-Text' => 'x', 'Content-Type' => ['application/json']]),
         new \Symfony\Component\HttpFoundation\Response($text, headers: ['Content-Type' => 'APPLICATION/PDF']),
         new Response(headers: ['Content-Type' => 'text/plain'], content: $text),
@@ -60,6 +61,9 @@ function otherTypes(Request $request, string $type, array $headers, array $statu
         new Response($text, 200, ['Content-Type' => 'image/svg+xml']), // error: TaintedHtml "Detected tainted HTML"
         new Response($text, 200, ['Content-Type' => 'application/xml']), // error: TaintedHtml "Detected tainted HTML"
         new Response($text, 200, ['Content-Type' => 'text/plain, text/html']), // error: TaintedHtml "Detected tainted HTML"
+        new Response($text, 200, ['Content-Type' => 'text/plain; a, text/html']), // error: TaintedHtml "Detected tainted HTML"
+        // Symfony sends the name with the underscore, which no browser reads
+        new Response($text, 200, ['content_type' => 'text/css']), // error: TaintedHtml "Detected tainted HTML"
         new Response($text, 200, ['Content-Type' => ['text/plain', 'text/html']]), // error: TaintedHtml "Detected tainted HTML"
         new Response($text, 200, ['Content-Type' => $type]), // error: TaintedHtml "Detected tainted HTML"
         new Response($text, 200, $headers), // error: TaintedHtml "Detected tainted HTML"
@@ -80,7 +84,11 @@ function attachments(Request $request): array
 
     return [
         new Response($text, 200, ['Content-Disposition' => 'attachment']),
-        new Response($text, 200, ['content_disposition' => ['ATTACHMENT; filename="a.html"']]),
+        new Response($text, 200, ['content-disposition' => ['ATTACHMENT; filename="a.html"']]),
+        new Response($text, 200, ['Content-Disposition' => 'attachment ; filename="a.html"']),
+        new Response($text, 200, ['Content-Disposition' => 'attachment ; filename="' . $name . '"']),
+        new Response($text, 200, ['content_disposition' => ['ATTACHMENT; filename="a.html"']]), // error: TaintedHtml "Detected tainted HTML"
+        new Response($text, 200, ['Content-Type' => 'text/html', 'Content_Disposition' => 'attachment']), // error: TaintedHtml "Detected tainted HTML"
         new Response($text, 200, ['Content-Type' => 'text/html', 'Content-Disposition' => 'attachment']),
         new Response($text, 200, ['Content-Disposition' => 'attachment; filename="' . $name . '"']),
         new Response($text, 200, ['Content-Disposition' => "attachment; filename=\"$name\""]),
@@ -102,6 +110,10 @@ function onlyContent(Request $request): void
     new Response($html = $text, 200, ['Content-Type' => 'text/plain']);
     echo $html; // error: TaintedHtml "Detected tainted HTML", TaintedTextWithQuotes "Detected tainted text with possible quotes"
     echo $text; // error: TaintedHtml "Detected tainted HTML", TaintedTextWithQuotes "Detected tainted text with possible quotes"
+
+    $csv = $request->query->getString('csv');
+    new Response($csv .= "\n", 200, ['Content-Type' => 'text/csv']);
+    echo $csv; // error: TaintedHtml "Detected tainted HTML", TaintedTextWithQuotes "Detected tainted text with possible quotes"
 }
 
 function nested(Request $request): Response

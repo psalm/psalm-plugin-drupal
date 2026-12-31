@@ -28,7 +28,8 @@ final class ResponseContentTypes implements BeforeExpressionAnalysisInterface, R
 {
     private const CONSTRUCTOR = 'symfony\component\httpfoundation\response::__construct';
     private const NO_HTML = 'drupalNoHtml';
-    private const TYPES = '~^(?:text/(?:plain|csv|css)|application/(?:json|pdf))\s*(?:;[^,]*)?$~iD';
+    /** A comma starts another type, unless it is in a quoted parameter */
+    private const TYPES = '~^(?:text/(?:plain|csv|css)|application/(?:json|pdf))\s*(?:;(?:[^",]|"[^"]*")*)?$~iD';
 
     #[\Override]
     public static function beforeExpressionAnalysis(BeforeExpressionAnalysisEvent $event): ?bool
@@ -60,7 +61,8 @@ final class ResponseContentTypes implements BeforeExpressionAnalysisInterface, R
             // The arguments of another constructor can mean something else
             && \strtolower((string) $codebase->getDeclaringMethodId($class . '::__construct')) === self::CONSTRUCTOR
         ) {
-            $content->setAttribute(self::NO_HTML, true);
+            // Psalm copies the attributes of `.=` to the concatenation that it analyzes for it, which is not the content
+            $content->setAttribute(self::NO_HTML, \spl_object_id($content));
         }
 
         return null;
@@ -69,7 +71,9 @@ final class ResponseContentTypes implements BeforeExpressionAnalysisInterface, R
     #[\Override]
     public static function removeTaints(AddRemoveTaintsEvent $event): int
     {
-        return $event->getExpr()->getAttribute(self::NO_HTML) === true ? TaintKind::INPUT_HTML : 0;
+        $expr = $event->getExpr();
+
+        return $expr->getAttribute(self::NO_HTML) === \spl_object_id($expr) ? TaintKind::INPUT_HTML : 0;
     }
 
     private static function isNoDocument(Array_ $headers): bool
@@ -86,9 +90,10 @@ final class ResponseContentTypes implements BeforeExpressionAnalysisInterface, R
             }
 
             // HeaderBag compares names like this, and the last value wins. PHP keeps the place of a repeated key, so
-            // the last value in the code may not be it: each one has to be safe
+            // the last value in the code may not be it: each one has to be safe. HeaderBag sends the name as written,
+            // and no browser reads it with an underscore
             $name = \strtr(\strtolower($item->key->value), '_', '-');
-            $safe[$name] = ($safe[$name] ?? true) && match ($name) {
+            $safe[$name] = ($safe[$name] ?? true) && !\str_contains($item->key->value, '_') && match ($name) {
                 'content-type' => $value instanceof String_ && \preg_match(self::TYPES, $value->value) === 1,
                 'content-disposition' => self::isAttachment($value),
                 default => false,
@@ -107,6 +112,6 @@ final class ResponseContentTypes implements BeforeExpressionAnalysisInterface, R
         }
 
         return ($start instanceof String_ || $start instanceof InterpolatedStringPart)
-            && \preg_match($start === $value ? '~^attachment(?:;|$)~iD' : '~^attachment;~i', $start->value) === 1;
+            && \preg_match($start === $value ? '~^attachment\s*(?:;|$)~iD' : '~^attachment\s*;~i', $start->value) === 1;
     }
 }

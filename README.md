@@ -23,10 +23,9 @@ The plugin only reads the files of the project. It needs no installed site and n
 ```shell
 composer require --dev psalm/plugin-drupal:dev-master
 vendor/bin/psalm --init web/modules/custom
-vendor/bin/psalm-plugin enable psalm/plugin-drupal
 ```
 
-There is no release yet, so Composer needs `dev-master`. Skip `--init` if the project has a `psalm.xml`.
+There is no release yet, so Composer needs `dev-master`. If the project already has a `psalm.xml`, run `vendor/bin/psalm-plugin enable psalm/plugin-drupal` instead of `--init`.
 
 `psalm.xml` names your own code:
 
@@ -58,8 +57,10 @@ The plugin looks for Drupal in the directory of `psalm.xml`, in `web`, `docroot`
 - Finds the classes of modules, profiles and themes, which Composer does not autoload.
 - Knows the functions and constants of `core/includes` and of `.module`, `.install`, `.profile` and `.theme` files.
 - Gives `\Drupal::service('renderer')` and `$container->get('renderer')` the class from `*.services.yml`, also through `alias` and `parent`.
+- Reports [`DeprecatedService`](docs/issues/DeprecatedService.md) when these two calls ask for a service or an alias that `*.services.yml` marks as deprecated. See [all issues of the plugin](docs/issues/index.md).
 - Knows that `Url::toString()`, `generateFromRoute()` of the URL generator and `assemble()` of the unrouted URL assembler return a `string`, and a `GeneratedUrl` only if you ask for the metadata.
 - Allows translated text and other Drupal markup to be joined with strings using `.` and `.=`.
+- Knows that `id()` of an entity is not null once `isNew()` was false, and with Psalm 7.59 or newer, that `getKey()` and `getLinkTemplate()` of an entity type return a string after `hasKey()` and `hasLinkTemplate()`.
 - Reads the entity types and field types of core, contributed and custom modules:
 
 ```php
@@ -112,6 +113,8 @@ These count as used:
 - The release packages of Drupal 12 contain no tests, so Psalm does not know base classes such as `KernelTestBase`. It does if Composer installs core from source: run `composer config preferred-install.drupal/core source`, then `composer reinstall drupal/core`. See [the change record](https://www.drupal.org/node/3618953).
 - Fields that a module adds in `hook_entity_base_field_info()` are `mixed`, and so is every other unknown property of an entity. A misspelled field is not reported.
 - `hook_entity_type_alter()` and service providers can replace a class. The plugin gives the class of the definition.
+- `getLinkTemplate('edit-form')` stays `string|false` after the check, because Psalm does not track a literal name with a separator such as `-`.
+- A comparison of `id()` with `null` can be wrongly reported as impossible when the result of `isNew()` was saved in a variable before the entity changed, or when a configuration entity was made with `new` and not with `create()`.
 - Stored XSS is not found, because stored content is no input.
 - Keys that are assigned later, such as `$build['#pre_render'][] = $x`, are not checked.
 - A form whose route only has `_entity_access` or `_custom_access` counts as a form for visitors.
@@ -125,9 +128,33 @@ Report a vulnerability in a module to the [Drupal Security Team](https://www.dru
 ```shell
 composer install
 composer cs      # fix the code style of the plugin
-composer check   # composer.json, code style, dependencies, types with Psalm, fixtures in tests/psalm
+composer check   # composer.json, code style, dependencies, docs of the issues, types with Psalm, fixtures in tests/psalm
 ```
 
 A nightly workflow also runs `composer check` against the development branches of Psalm and Drupal, and opens an issue when it fails, so that a break shows up before their release.
 
 `bin/ci/install-smoke.sh 12` runs the installation steps above in a fresh Drupal 12 project, and it takes the major version of Drupal as its argument.
+
+### Ecosystem diff
+
+[psalm/ecosystem-diff](https://github.com/psalm/ecosystem-diff) runs Psalm on real Drupal projects with the plugin before and after a change. A pull request that changes `src/`, `stubs/` or `composer.json` gets a comment with the difference. A member or collaborator of the repository can ask for more projects with a comment like `/ecosystem-diff full`, and `/ecosystem-diff help` lists them.
+
+Run it locally. It needs git, PHP, Composer and [yq](https://github.com/mikefarah/yq) 4, and it measures committed changes only:
+
+```shell
+tests/ecosystem/run my-branch                        # against the merge base with master
+tests/ecosystem/run --apps "full" my-branch          # also the large projects
+tests/ecosystem/run --self-check my-branch           # the same commit twice, exit code 0 without a difference
+```
+
+The report has a table with one row per project: issues added, removed and changed, taint, type coverage, time and memory. A difference never fails a pull request. Read samples of each type that grew, because a more precise type can turn a `Mixed*` issue into a real one. The projects and all issues are in `~/.cache/psalm-ecosystem-diff/`.
+
+To add a project, edit `tests/ecosystem/apps.yml`:
+
+1. Pin a full commit SHA in `ref`.
+2. Write one line of facts in `why`.
+3. Put it in groups. `default` runs on every pull request. The whole check, that is the preparation, the slowest project and the report, takes at most five minutes. A slow project goes to `full`.
+4. Run `tests/ecosystem/run --apps my-project --self-check HEAD` before the pull request.
+5. Check the report: more than zero issues, your files in it, no files of core or of `contrib`.
+
+`dirs` picks what Psalm analyses, but an ignored directory of `tests/ecosystem/psalm.xml` wins over `dirs`. With `web` ignored there, a site would have no issues at all and the check would still pass.

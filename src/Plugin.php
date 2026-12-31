@@ -34,6 +34,7 @@ final class Plugin implements PluginEntryPointInterface, PluginFileExtensionsInt
         Hooks\EntityFieldTypes::class,
         Hooks\MagicFieldIssues::class,
         Hooks\MarkupConcatenation::class,
+        Hooks\AssertedResults::class,
         Hooks\InitializedByDrupal::class,
     ];
 
@@ -77,6 +78,7 @@ final class Plugin implements PluginEntryPointInterface, PluginFileExtensionsInt
         Hooks\UsedByDrupal::configure($project);
         Hooks\EntityStorageTypes::configure($entity_types);
         Hooks\EntityFieldTypes::configure($entity_types, $registration->codebase);
+        Hooks\AssertedResults::configure($entity_types);
 
         foreach (self::HANDLERS as $handler) {
             \class_exists($handler); // Psalm only registers a class that is already loaded

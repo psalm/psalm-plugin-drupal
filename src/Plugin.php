@@ -24,7 +24,7 @@ final class Plugin implements PluginEntryPointInterface, PluginFileExtensionsInt
     private const HANDLERS = [
         Hooks\ClassFileLocator::class,
         Hooks\ServiceReturnTypeProvider::class,
-        Hooks\ExtenderReturnTypeProvider::class,
+        Hooks\QueryExtenders::class,
         Hooks\RouteParameterTaints::class,
         Hooks\FormValueTaints::class,
         Hooks\RenderArraySinks::class,

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Psalm\DrupalPlugin\Hooks;
 
+use Psalm\Plugin\EventHandler\AfterCodebasePopulatedInterface;
+use Psalm\Plugin\EventHandler\Event\AfterCodebasePopulatedEvent;
 use Psalm\Plugin\EventHandler\Event\MethodReturnTypeProviderEvent;
 use Psalm\Plugin\EventHandler\MethodReturnTypeProviderInterface;
 use Psalm\Type\Atomic\TLiteralClassString;
@@ -11,9 +13,12 @@ use Psalm\Type\Atomic\TNamedObject;
 use Psalm\Type\Union;
 
 /**
- * `$query->extend('Drupal\Core\Database\Query\PagerSelectExtender')` returns that class, as the stub does for `::class`.
+ * The extenders of a query:
+ *
+ * - `$query->extend('Drupal\Core\Database\Query\PagerSelectExtender')` returns that class, as the stub does for `::class`
+ * - an extender forwards an unknown method to the query that it wraps, such as limit() of an inner pager
  */
-final class ExtenderReturnTypeProvider implements MethodReturnTypeProviderInterface
+final class QueryExtenders implements MethodReturnTypeProviderInterface, AfterCodebasePopulatedInterface
 {
     #[\Override]
     public static function getClassLikeNames(): array
@@ -51,5 +56,18 @@ final class ExtenderReturnTypeProvider implements MethodReturnTypeProviderInterf
         }
 
         return new Union([new TNamedObject($class)]);
+    }
+
+    #[\Override]
+    public static function afterCodebasePopulated(AfterCodebasePopulatedEvent $event): void
+    {
+        foreach ($event->getCodebase()->classlike_storage_provider->getAll() as $storage) {
+            $call = $storage->declaring_method_ids['__call'] ?? null;
+            if ($call?->fq_class_name === 'Drupal\Core\Database\Query\SelectExtender') {
+                // Its __call() forwards unknown methods. A stub would hide the constructor from InitializedByDrupal,
+                // and ??= keeps an explicit @psalm-seal-methods of a subclass.
+                $storage->sealed_methods ??= false;
+            }
+        }
     }
 }

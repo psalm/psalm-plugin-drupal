@@ -7,6 +7,7 @@ namespace QueryExtenders;
 use Drupal\Core\Database\Connection;
 use Drupal\Core\Database\Query\PagerSelectExtender;
 use Drupal\Core\Database\Query\Select;
+use Drupal\Core\Database\Query\SelectExtender;
 use Drupal\Core\Database\Query\TableSortExtender;
 use Symfony\Component\HttpFoundation\Request;
 
@@ -55,4 +56,26 @@ function anyClassString(Select $select, string $extender): void
     $query = $select->extend($extender);
     assertType('\Drupal\Core\Database\Query\ExtendableInterface', $query);
     assertType('\Drupal\Core\Database\Query\ExtendableInterface', $query->extend($extender));
+}
+
+// An extender that skips the constructor of the base class is still reported
+// error: PropertyNotSetInConstructor "UnsetExtender::$query "
+// error: PropertyNotSetInConstructor "UnsetExtender::$connection "
+// error: PropertyNotSetInConstructor "UnsetExtender::$uniqueIdentifier "
+final class UnsetExtender extends SelectExtender
+{
+    public function __construct() {}
+
+    // Drupal 11 declares these two without the documented parameter, which Psalm reports for each subclass
+    #[\Override]
+    public function hasAllTags(mixed ...$tags): bool
+    {
+        return false;
+    }
+
+    #[\Override]
+    public function hasAnyTag(mixed ...$tags): bool
+    {
+        return false;
+    }
 }

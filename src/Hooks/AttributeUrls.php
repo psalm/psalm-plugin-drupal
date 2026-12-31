@@ -7,6 +7,7 @@ namespace Psalm\DrupalPlugin\Hooks;
 use Psalm\CodeLocation;
 use Psalm\Plugin\EventHandler\AfterMethodCallAnalysisInterface;
 use Psalm\Plugin\EventHandler\Event\AfterMethodCallAnalysisEvent;
+use Psalm\Type;
 use Psalm\Type\TaintKind;
 
 /**
@@ -54,7 +55,8 @@ final class AttributeUrls implements AfterMethodCallAnalysisInterface
 
         // Core drops the keys of an array, so which item decides the scheme is unknown. A template may be an array
         $type = $types->getType($value);
-        $nodes = $type?->hasArray() || $type?->hasTemplate() ? [] : $type->parent_nodes ?? [];
+        $may_be_array = $type?->hasTemplate() && !$codebase->isTypeContainedByType($type, Type::getString());
+        $nodes = $may_be_array || $type?->hasArray() ? [] : $type->parent_nodes ?? [];
         $sink = $nodes === [] ? null
             : $codebase->addTaintSink('drupal:attribute-url', new CodeLocation($source, $value), TaintKind::INPUT_URL_SCHEME);
         if ($sink !== null) {

@@ -68,6 +68,7 @@ function urls(Request $request): void
     $link['href'] = ['https://example.com/', $url];
     $link['href '] = $url; // error: TaintedUrlScheme "Detected tainted URL scheme"
     templated([$url]);
+    templatedString($url);
 }
 
 /**
@@ -78,6 +79,16 @@ function templated(array $urls): void
 {
     $link = new Attribute();
     $link['href'] = $urls;
+}
+
+/**
+ * @template T of string
+ * @param T $url
+ */
+function templatedString(string $url): void
+{
+    $link = new Attribute();
+    $link['href'] = $url; // error: TaintedUrlScheme "Detected tainted URL scheme"
 }
 
 function others(Connection $database, Request $request): void

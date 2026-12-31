@@ -70,12 +70,14 @@ apps:
     ref: "c763da34278f647d7b66b80c92212e1fc04b5e35"
     groups: [default, entities, services, theme]
     dirs: [app/modules, app/themes]
-    # A site has its own paths for composer/installers.
+    # A site has its own paths for composer/installers. It can also have `vcs` repositories: through the API, Composer
+    # asks GitHub about each of their branches and tags, which used up the hourly limit that all workflows share.
     before_install: &site >-
       composer --no-scripts config --unset scripts &&
       composer config --unset allow-plugins &&
       composer config allow-plugins.composer/installers true &&
-      composer config 'allow-plugins.*' false
+      composer config 'allow-plugins.*' false &&
+      composer config use-github-api false
     why: "site on PHP 8.4: 13 modules and a theme from path repositories, 45 #[Hook] methods"
 
   - name: nidirect
@@ -195,5 +197,6 @@ apps:
       composer config --unset allow-plugins &&
       composer config allow-plugins.composer/installers true &&
       composer config 'allow-plugins.*' false &&
+      composer config use-github-api false &&
       composer require --no-update 'php:>=8.3'
     why: "site of a school of Cornell University: 183 field storages in config/sync, 39 modules and themes"

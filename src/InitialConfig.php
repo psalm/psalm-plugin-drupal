@@ -11,7 +11,12 @@ use Psalm\Plugin\InitConfig;
  */
 final class InitialConfig
 {
-    /** What Psalm lists for Drupal in the project directory itself, when composer.json has no `autoload` */
+    /**
+     * What Psalm lists for Drupal in the project directory itself, when composer.json has no `autoload`
+     *
+     * @todo-by https://github.com/vimeo/psalm/issues/19055 replace only the guess about what the user gave to --init, once a Psalm release tells it
+     * The paths of composer.json and the guesses of Psalm must still be told apart in configure().
+     */
     private const GUESSED = [
         'core', 'modules', 'profiles', 'sites', 'themes', 'autoload.php', 'autoload_runtime.php', 'index.php', 'update.php',
     ];
@@ -139,6 +144,8 @@ final class InitialConfig
 
         foreach ($submodules as $directory) {
             // A guess of Psalm is one segment, so a deeper path was named, and Psalm refuses to ignore a part of it
+            // @todo-by https://github.com/vimeo/psalm/issues/19055 replace this guess only for the directory given to --init, once a Psalm release tells it
+            // A deeper path of composer.json must still be found, as Psalm refuses to ignore a part of it too.
             $deeper = \array_filter($named, static fn(string $name): bool => $name !== "$directory/"
                 && \str_starts_with($name, "$directory/"));
             if ($deeper === []) {

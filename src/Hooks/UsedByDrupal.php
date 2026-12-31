@@ -42,6 +42,18 @@ final class UsedByDrupal implements AfterCodebasePopulatedInterface
     private const SERVICE_MODIFIER = 'drupal\core\dependencyinjection\servicemodifierinterface';
     private const SERVICE_PROVIDER = 'drupal\core\dependencyinjection\serviceproviderinterface';
 
+    /** The base classes whose properties Drupal reads by name */
+    private const READ_BY_NAME = [
+        'drupal\component\annotation\plugin' => true,
+        'drupal\component\plugin\attribute\plugin' => true,
+        'symfony\component\validator\constraint' => true,
+    ];
+    private const CONFIG_ENTITY = 'drupal\core\config\entity\configentitybase';
+    /** In the attribute and in the annotation */
+    private const CONFIG_EXPORT = '/\bconfig_export"?\s*[:=]\s*[\[{]([^\]}]*)/';
+    /** `'property'` or `'property' => 'name in the configuration'` */
+    private const EXPORTED = '/["\'](\w+)["\'](?:\s*=>?\s*["\']\w*["\'])?/';
+
     private static ?Project $project = null;
 
     public static function configure(Project $project): void
@@ -127,6 +139,8 @@ final class UsedByDrupal implements AfterCodebasePopulatedInterface
             }
         }
 
+        self::referenceProperties($codebase, $storage, $file, $info);
+
         $is_subscriber = isset($storage->class_implements[self::SUBSCRIBER]);
         foreach ($storage->methods as $name => $method) {
             // getSubscribedEvents() names the methods, so they are used if it is
@@ -134,6 +148,33 @@ final class UsedByDrupal implements AfterCodebasePopulatedInterface
                 $context = new Context();
                 $context->calling_method_id = \strtolower($storage->name) . '::getsubscribedevents';
                 $codebase->addReferenceToFunctionLike(\strtolower($storage->name) . '::' . $name, null, $context);
+            }
+        }
+    }
+
+    private static function referenceProperties(
+        Codebase $codebase,
+        ClassLikeStorage $storage,
+        string $file,
+        string $info,
+    ): void {
+        $reads_all = \array_intersect_key(self::READ_BY_NAME, $storage->parent_classes) !== [];
+        $exported = [];
+        if (isset($storage->parent_classes[self::CONFIG_ENTITY])) {
+            \preg_match(self::CONFIG_EXPORT, (string) \file_get_contents($file), $export);
+            \preg_match_all(self::EXPORTED, $export[1] ?? '', $matches);
+            $exported = \array_fill_keys($matches[1], true);
+        }
+
+        // With the properties of parents: a base class of the module can declare what an entity type exports
+        foreach ($storage->declaring_property_ids as $name => $class) {
+            $property = $codebase->classlike_storage_provider->get($class)->properties[$name] ?? null;
+            // get() of an attribute and of a configuration entity cannot read a private (3) property of a subclass
+            if (
+                $property !== null && !$property->is_static && $property->visibility !== 3
+                && ($reads_all || isset($exported[$name]))
+            ) {
+                $codebase->addReferenceToProperty(\strtolower($class), $name, true, file_path: $info);
             }
         }
     }

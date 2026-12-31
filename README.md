@@ -103,6 +103,7 @@ These count as used:
 - routes and console commands, by their attribute
 - hooks with `#[Hook]`, on a class or a method, and the methods of event subscribers
 - callbacks such as `'::submitForm'` and `[static::class, 'process']`
+- the properties of plugin attributes, plugin annotations and validation constraints, and those that `config_export` of a configuration entity names
 
 ## Limitations
 

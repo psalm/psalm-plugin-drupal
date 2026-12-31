@@ -121,6 +121,14 @@ namespace Drupal\example\Hook {
         ): void {}
 
         public function bundleCreate(string $entity_type_id, string $bundle): void {}
+
+        /** Core reads the attributes of public methods only */
+        #[Hook('user_logout', method: 'handle')]
+        protected function hidden(): void {} // error: PossiblyUnusedMethod "HandlerHooks::hidden"
+
+        public function handle( // error: PossiblyUnusedMethod "HandlerHooks::handle"
+            AccountInterface $account, // error: UnusedParam "Param #1"
+        ): void {}
     }
 
     #[Hook('user_cancel')]
@@ -233,6 +241,7 @@ namespace Drupal\example\Form {
             $form['#submit'] = [[get_class($this), 'save']];
             $form['#after_build'] = [['\Drupal\example\Element\Callbacks', 'process']];
             $form['#after_build'][] = ['Drupal\example\Legacy', 'afterBuild'];
+            $form['#validate'] = [[$this, '1' => 'validateTags']];
             // With this key it is data, not a callback
             $form['#data'] = [$this, 'label' => 'noCallback'];
             $form['#pre_render'] = [['Drupal\example\Element\Callbacks', 'preRender']];
@@ -259,6 +268,8 @@ namespace Drupal\example\Form {
         }
 
         public static function save(array &$form, FormStateInterface $form_state): void {}
+
+        public function validateTags(array &$form, FormStateInterface $form_state): void {}
 
         public function noCallback( // error: PossiblyUnusedMethod "CallbackForm::noCallback"
             FormStateInterface $form_state, // error: UnusedParam "Param #1"

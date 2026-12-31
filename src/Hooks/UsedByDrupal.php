@@ -7,6 +7,7 @@ namespace Psalm\DrupalPlugin\Hooks;
 use Psalm\Codebase;
 use Psalm\Context;
 use Psalm\DrupalPlugin\Project;
+use Psalm\Internal\Analyzer\ClassLikeAnalyzer;
 use Psalm\Plugin\EventHandler\AfterCodebasePopulatedInterface;
 use Psalm\Plugin\EventHandler\Event\AfterCodebasePopulatedEvent;
 use Psalm\Storage\AttributeStorage;
@@ -118,7 +119,10 @@ final class UsedByDrupal implements AfterCodebasePopulatedInterface
             foreach ($declaring_storage->methods[$method_id->method_name]->attributes ?? [] as $attribute) {
                 if (self::isInstanceOf($codebase, \strtolower($attribute->fq_class_name), self::HOOK)) {
                     $method = self::getHookMethod($codebase, $attribute, $name);
-                    if ($method !== null) {
+                    // Core reads the attributes of public methods only, so another method cannot come from the rest
+                    if ($method !== null
+                        && (\strtolower($method) === $name || self::isPublic($codebase, $storage, $name))
+                    ) {
                         $methods[] = $method;
                     }
                 }
@@ -126,6 +130,32 @@ final class UsedByDrupal implements AfterCodebasePopulatedInterface
         }
 
         return $methods;
+    }
+
+    /**
+     * Whether the method that a class has under a name is public in that class
+     *
+     * @param string $name lowercase
+     */
+    public static function isPublic(Codebase $codebase, ClassLikeStorage $storage, string $name): bool
+    {
+        $method_id = $storage->declaring_method_ids[$name] ?? null;
+        $appearing_id = $storage->appearing_method_ids[$name] ?? null;
+        if ($method_id === null || $appearing_id === null) {
+            return false;
+        }
+
+        $method = $codebase->classlike_storage_provider->get($method_id->fq_class_name)
+            ->methods[$method_id->method_name] ?? null;
+        if ($method === null) {
+            return false;
+        }
+
+        // A trait adaptation changes the visibility in the class that uses the trait, which can be a parent
+        $appearing_storage = $codebase->classlike_storage_provider->get($appearing_id->fq_class_name);
+        $visibility = $appearing_storage->trait_visibility_map[$appearing_id->method_name] ?? $method->visibility;
+
+        return $visibility === ClassLikeAnalyzer::VISIBILITY_PUBLIC;
     }
 
     private static function referenceClass(Codebase $codebase, ClassLikeStorage $storage, string $file): void

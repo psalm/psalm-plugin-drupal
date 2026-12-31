@@ -50,9 +50,9 @@ final class CallbackReferences implements AfterExpressionAnalysisInterface
             return null;
         }
 
-        // PHP can only call `[$object, 'method']` with the keys 0 and 1
+        // PHP can only call `[$object, 'method']` with the keys 0 and 1. A constant can be 1.
         $key = $expr->items[1]->key;
-        if ($key !== null && !($key instanceof Int_ && $key->value === 1)) {
+        if (($key instanceof String_ || $key instanceof Int_) && (string) $key->value !== '1') {
             return null;
         }
 

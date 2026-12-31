@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Psalm\DrupalPlugin\Hooks;
 
 use Psalm\Codebase;
-use Psalm\Internal\Analyzer\ClassLikeAnalyzer;
 use Psalm\Issue\UnusedParam;
 use Psalm\Plugin\EventHandler\AfterClassLikeAnalysisInterface;
 use Psalm\Plugin\EventHandler\BeforeAddIssueInterface;
@@ -51,25 +50,13 @@ final class RequiredParameters implements AfterClassLikeAnalysisInterface, Befor
 
         $class_storage = $codebase->classlike_storage_provider->get($class);
         $name = \strtolower($method);
-        $method_id = $class_storage->declaring_method_ids[$name] ?? null;
-        $appearing_id = $class_storage->appearing_method_ids[$name] ?? null;
-        if ($method_id === null || $appearing_id === null || $name === '__construct') {
+        if ($name === '__construct' || !UsedByDrupal::isPublic($codebase, $class_storage, $name)) {
             return;
         }
 
+        $method_id = $class_storage->declaring_method_ids[$name];
         $storage = $codebase->classlike_storage_provider->get($method_id->fq_class_name)
-            ->methods[$method_id->method_name] ?? null;
-        if ($storage === null) {
-            return;
-        }
-
-        // A trait adaptation changes the visibility in the class that uses the trait, which can be a parent
-        $appearing_storage = $codebase->classlike_storage_provider->get($appearing_id->fq_class_name);
-        $visibility = $appearing_storage->trait_visibility_map[$appearing_id->method_name] ?? $storage->visibility;
-        if ($visibility !== ClassLikeAnalyzer::VISIBILITY_PUBLIC) {
-            return;
-        }
-
+            ->methods[$method_id->method_name];
         $id = \strtolower((string) $method_id);
         foreach ($storage->params as $offset => $_) {
             // @todo-by https://github.com/vimeo/psalm/issues/19040 use the public API

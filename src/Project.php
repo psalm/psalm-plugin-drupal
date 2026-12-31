@@ -15,7 +15,7 @@ use Symfony\Component\Yaml\Yaml;
  */
 final class Project
 {
-    /** Directories that never hold another extension, or only those of tests */
+    /** Directories that never hold another extension, or only those of tests. Except `modules/config`, see below */
     private const SKIPPED = [
         '.git', 'vendor', 'node_modules', 'src', 'tests', 'config', 'css', 'js', 'images', 'templates', 'assets',
         'translations', 'files',
@@ -643,7 +643,9 @@ final class Project
         $iterator = new \RecursiveIteratorIterator(new \RecursiveCallbackFilterIterator(
             new \RecursiveDirectoryIterator(self::normalize($directory), \FilesystemIterator::SKIP_DOTS),
             static fn(mixed $file): bool => $file instanceof \SplFileInfo && ($file->isDir()
+                // As Drupal does: a `config` directly in `modules` is not one of configuration, but core's config module
                 ? !\in_array($file->getFilename(), self::SKIPPED, true)
+                    || ($file->getFilename() === 'config' && \basename($file->getPath()) === 'modules')
                 : \str_ends_with($file->getFilename(), '.info.yml')),
         ));
 

@@ -26,6 +26,17 @@ abstract class AdminForm extends FormBase
     }
 }
 
+// The permissions are of core's config module, whose directory has a skipped name
+abstract class ImportBaseForm extends FormBase
+{
+    public function submitForm(array &$form, FormStateInterface $form_state): void
+    {
+        Markup::create((string) $form_state->getValue('name'));
+    }
+}
+
+abstract class ImportForm extends ImportBaseForm {}
+
 abstract class SettingsForm extends ConfigFormBase
 {
     public function submitForm(array &$form, FormStateInterface $form_state): void

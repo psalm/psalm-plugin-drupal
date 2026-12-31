@@ -36,6 +36,7 @@ final class Plugin implements
         Hooks\FormValueTaints::class,
         Hooks\UrlTaints::class,
         Hooks\RenderArraySinks::class,
+        Hooks\PlaceholderTaints::class,
         Hooks\CallbackReferences::class,
         Hooks\UsedByDrupal::class,
         Hooks\EntityStorageTypes::class,

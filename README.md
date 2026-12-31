@@ -107,6 +107,7 @@ Only a schema with the constraint `FullyValidatable`, such as `system.cron`, tel
 | Reported | Not reported |
 |---|---|
 | `Markup::create()`, `FormattableMarkup`, `Response` | `#markup`, `#prefix`, `#suffix`: the renderer filters them |
+| the text of `t()` and `TranslatableMarkup`, and their `@`, `%` and `:` arguments in SQL | those arguments in HTML, unless `@` or `%` holds markup: core escapes them |
 | `Connection::query()`, `where()`, `having()`, `addExpression()`, `expression()`, joins | placeholders and `condition()` |
 | `#template` of an `inline_template` | its `#context` |
 | `#pre_render`, `#lazy_builder` and other callbacks in a render array | |

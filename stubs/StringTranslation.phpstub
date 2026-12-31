@@ -1,7 +1,7 @@
 <?php
 
-// The text is printed as it is. The arguments are not here, because how they are escaped depends on their keys:
-// see Hooks\PlaceholderTaints.
+// The text is printed as it is. Two things are in Hooks\PlaceholderTaints instead: the arguments, because how they are
+// escaped depends on their keys, and StringTranslationTrait, because Psalm analyzes the body of a trait in its stub.
 
 namespace {
     /**
@@ -71,26 +71,6 @@ namespace Drupal\Core\StringTranslation {
          * @psalm-flow ($translated_string) -> return
          */
         public static function createFromTranslatedString($count, $translated_string, array $args = [], array $options = []) {}
-    }
-
-    trait StringTranslationTrait
-    {
-        /**
-         * @param string $string
-         * @return \Drupal\Core\StringTranslation\TranslatableMarkup
-         *
-         * @psalm-taint-specialize
-         * @psalm-flow ($string) -> return
-         */
-        protected function t($string, array $args = [], array $options = []) {}
-
-        /**
-         * @return \Drupal\Core\StringTranslation\PluralTranslatableMarkup
-         *
-         * @psalm-taint-specialize
-         * @psalm-flow ($singular, $plural) -> return
-         */
-        protected function formatPlural($count, $singular, $plural, array $args = [], array $options = []) {}
     }
 
     interface TranslationInterface

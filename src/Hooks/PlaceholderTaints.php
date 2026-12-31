@@ -10,9 +10,11 @@ use PhpParser\Node\Expr\CallLike;
 use PhpParser\Node\Expr\New_;
 use Psalm\Codebase;
 use Psalm\CodeLocation;
+use Psalm\Plugin\EventHandler\AfterCodebasePopulatedInterface;
 use Psalm\Plugin\EventHandler\AfterEveryFunctionCallAnalysisInterface;
 use Psalm\Plugin\EventHandler\AfterExpressionAnalysisInterface;
 use Psalm\Plugin\EventHandler\AfterMethodCallAnalysisInterface;
+use Psalm\Plugin\EventHandler\Event\AfterCodebasePopulatedEvent;
 use Psalm\Plugin\EventHandler\Event\AfterEveryFunctionCallAnalysisEvent;
 use Psalm\Plugin\EventHandler\Event\AfterExpressionAnalysisEvent;
 use Psalm\Plugin\EventHandler\Event\AfterMethodCallAnalysisEvent;
@@ -25,8 +27,10 @@ use Psalm\Type\Union;
 /**
  * The arguments that replace the placeholders of a text, which FormattableMarkup escapes by the first character of
  * their key. A stub can only escape all the keys of an array or none, so the text is in stubs and the arguments here.
+ * The text of StringTranslationTrait is here too, see afterCodebasePopulated().
  */
 final class PlaceholderTaints implements
+    AfterCodebasePopulatedInterface,
     AfterEveryFunctionCallAnalysisInterface,
     AfterExpressionAnalysisInterface,
     AfterMethodCallAnalysisInterface
@@ -36,6 +40,8 @@ final class PlaceholderTaints implements
 
     /** Core declares it there since 11.5, where the `@count` of the caller wins over that of the plural */
     private const PLURAL_ARGUMENTS = 'Drupal\Core\StringTranslation\PluralTranslatableMarkup::getarguments';
+
+    private const TRAIT = 'Drupal\Core\StringTranslation\StringTranslationTrait';
 
     /** Position of the replacements, position and name of each text, whether `@count` is that of a plural */
     private const TRANSLATE = [1, [0 => 'string'], false];
@@ -55,6 +61,25 @@ final class PlaceholderTaints implements
         'Drupal\Core\StringTranslation\PluralTranslatableMarkup::createfromtranslatedstring'
             => [2, [1 => 'translated_string'], true],
     ];
+
+    /**
+     * What the body of a method returns is what every call of it returns, so a clean text would hold the input of the
+     * others. That is why the body of the trait returns no input, and afterExpressionAnalysis() gives each call its own
+     * text. A stub of the trait is no option: Psalm would analyze its empty bodies in place of those of core, and not
+     * see that they read the translation service of the class. `@psalm-taint-specialize` adds several nodes for each
+     * call, also those without input, which took 13 % more memory on a large module.
+     */
+    #[\Override]
+    public static function afterCodebasePopulated(AfterCodebasePopulatedEvent $event): void
+    {
+        $classes = $event->getCodebase()->classlike_storage_provider;
+        $methods = $classes->has(self::TRAIT) ? $classes->get(self::TRAIT)->methods : [];
+        foreach (['t', 'formatplural'] as $name) {
+            if (isset($methods[$name])) {
+                $methods[$name]->removed_taints = TaintKind::ALL;
+            }
+        }
+    }
 
     #[\Override]
     public static function afterEveryFunctionCallAnalysis(AfterEveryFunctionCallAnalysisEvent $event): void
@@ -80,7 +105,10 @@ final class PlaceholderTaints implements
             $call->setAttribute(self::CALLED, null);
         }
 
-        if (!$call instanceof CallLike || $call->isFirstClassCallable()) {
+        if (!$call instanceof CallLike
+            || ($called === null && !$call instanceof New_)
+            || $call->isFirstClassCallable()
+        ) {
             return null;
         }
 
@@ -99,6 +127,16 @@ final class PlaceholderTaints implements
         }
 
         [$position, $texts, $plural] = self::ENTRY_POINTS[$called];
+        if (\str_starts_with($called, self::TRAIT)) {
+            foreach ($texts as $text_position => $name) {
+                $text = self::getArgument($call->getArgs(), $text_position, $name);
+                $text_type = $text === null ? null : $types->getType($text->value);
+                $type = $type->addParentNodes($text_type->parent_nodes ?? []);
+            }
+
+            $types->setType($call, $type);
+        }
+
         $argument = self::getArgument($call->getArgs(), $position, 'args', 'arguments');
         $arguments = $argument === null ? null : $types->getType($argument->value);
         if ($arguments === null || $arguments->parent_nodes === []) {

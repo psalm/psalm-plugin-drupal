@@ -6,6 +6,8 @@ namespace Drupal\example\TranslatedText;
 
 use Drupal\Component\Render\FormattableMarkup;
 use Drupal\Core\Database\Connection;
+use Drupal\Core\Form\FormBase;
+use Drupal\Core\Form\FormStateInterface;
 use Drupal\Core\StringTranslation\PluralTranslatableMarkup;
 use Drupal\Core\StringTranslation\StringTranslationTrait;
 use Drupal\Core\StringTranslation\TranslatableMarkup;
@@ -25,6 +27,39 @@ trait Queries
     }
 
     abstract protected function input(): string;
+}
+
+/** A class of core has the trait, so Psalm does not analyze the trait for this class */
+final class NameForm extends FormBase
+{
+    public function getFormId(): string
+    {
+        return 'name';
+    }
+
+    public function buildForm(array $form, FormStateInterface $form_state): array
+    {
+        new Response((string) $this->t($this->getRequest()->query->getString('name'))); // error: TaintedHtml "Detected tainted HTML"
+        new Response((string) $this->t('Name'));
+
+        return $form;
+    }
+
+    public function submitForm(array &$form, FormStateInterface $form_state): void
+    {
+    }
+}
+
+/** Another class with the same t() gets the input */
+final class CleanTexts
+{
+    use StringTranslationTrait;
+
+    public function clean(Connection $database): void
+    {
+        new Response((string) $this->t('Name'));
+        $database->query('SELECT ' . $this->formatPlural(2, '1 item', '@count items'));
+    }
 }
 
 /** The method of the trait with the t() of core and no input */

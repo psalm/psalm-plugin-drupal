@@ -66,7 +66,7 @@ The plugin looks for Drupal in the directory of `psalm.xml`, in `web`, `docroot`
 - Knows the functions and constants of `core/includes` and of `.module`, `.install`, `.profile` and `.theme` files.
 - Knows the functions of an installed Drush, such as `dt()`.
 - Gives `\Drupal::service('renderer')` and `$container->get('renderer')` the class from `*.services.yml`, also through `alias` and `parent`.
-- Reports [`DeprecatedService`](docs/issues/DeprecatedService.md) when these two calls ask for a service or an alias that `*.services.yml` marks as deprecated. See [all issues of the plugin](docs/issues/index.md).
+- Reports [`DeprecatedService`](docs/issues/DeprecatedService.md) when these two calls ask for a service or an alias that `*.services.yml` marks as deprecated, or when a `*.services.yml` file of your code passes one to another service. See [all issues of the plugin](docs/issues/index.md).
 - Knows that `Url::toString()`, `generateFromRoute()` of the URL generator and `assemble()` of the unrouted URL assembler return a `string`, and a `GeneratedUrl` only if you ask for the metadata.
 - Knows that `extend()` of a query returns the extender, such as `PagerSelectExtender`, so that its methods and its SQL checks work. Psalm still reports `ArgumentTypeCoercion` if you give the class as a string.
 - Allows translated text and other Drupal markup to be joined with strings using `.` and `.=`.
@@ -153,7 +153,7 @@ Report a vulnerability in a module to the [Drupal Security Team](https://www.dru
 ```shell
 composer install
 composer cs      # fix the code style of the plugin
-composer check   # composer.json, code style, dependencies, docs of the issues, types with Psalm, fixtures in tests/psalm
+composer check   # composer.json, code style, dependencies, docs of the issues, types with Psalm, fixtures in tests/psalm, a run on one path
 ```
 
 A nightly workflow also runs `composer check` against the development branches of Psalm and Drupal, and opens an issue when it fails, so that a break shows up before their release.

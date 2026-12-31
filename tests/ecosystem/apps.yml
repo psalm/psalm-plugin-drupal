@@ -50,6 +50,7 @@ paths:
   "src/Hooks/ConfigTypes.php": config
   "src/Hooks/MarkupConcatenation.php": forms theme
   "src/Hooks/ServiceReturnTypeProvider.php": services
+  "src/Hooks/ServiceReferences.php": services
   "src/Hooks/RouteParameterTaints.php": taint
   "src/Hooks/FormValueTaints.php": taint forms
   "src/Hooks/RenderArraySinks.php": taint forms

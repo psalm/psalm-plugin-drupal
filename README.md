@@ -23,10 +23,9 @@ The plugin only reads the files of the project. It needs no installed site and n
 ```shell
 composer require --dev psalm/plugin-drupal:dev-master
 vendor/bin/psalm --init web/modules/custom
-vendor/bin/psalm-plugin enable psalm/plugin-drupal
 ```
 
-There is no release yet, so Composer needs `dev-master`. Skip `--init` if the project has a `psalm.xml`.
+There is no release yet, so Composer needs `dev-master`. If the project already has a `psalm.xml`, run `vendor/bin/psalm-plugin enable psalm/plugin-drupal` instead of `--init`.
 
 `psalm.xml` names your own code:
 

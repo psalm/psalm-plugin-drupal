@@ -18,10 +18,19 @@ abstract class RecipeBase extends ConfigEntityBase
         'id',
         'inherited',
         'steps' => 'exported_steps',
+        Recipe::LABEL,
+        self::COLOR => 'shade',
+        // 'draft',
     ],
 )]
 abstract class Recipe extends RecipeBase
 {
+    private const LABEL = 'label';
+    private const COLOR = 'color';
+
+    public string $label = '';
+    public string $color = '';
+    public string $draft = ''; // error: PossiblyUnusedProperty "Recipe::$draft"
     public string $id = '';
     protected array $steps = [];
     public array $exported_steps = []; // error: PossiblyUnusedProperty "Recipe::$exported_steps"

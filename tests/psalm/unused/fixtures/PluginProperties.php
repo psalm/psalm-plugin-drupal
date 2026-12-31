@@ -15,9 +15,7 @@ namespace Drupal\example\Attribute {
             public readonly ?string $label = null,
             protected readonly array $keys = [],
             private readonly ?string $secret = null, // error: UnusedProperty "Flavor::$secret"
-        ) {
-            parent::__construct($id);
-        }
+        ) {}
     }
 
     #[\Attribute(\Attribute::TARGET_CLASS)]
@@ -40,6 +38,7 @@ namespace Drupal\example\Annotation {
     {
         public string $label = '';
         private ?string $secret = null; // error: UnusedProperty "Taste::$secret"
+        protected ?string $note = null; // error: PossiblyUnusedProperty "Taste::$note"
     }
 }
 

@@ -59,6 +59,7 @@ The plugin looks for Drupal in the directory of `psalm.xml`, in `web`, `docroot`
 - Gives `\Drupal::service('renderer')` and `$container->get('renderer')` the class from `*.services.yml`, also through `alias` and `parent`.
 - Reports [`DeprecatedService`](docs/issues/DeprecatedService.md) when these two calls ask for a service or an alias that `*.services.yml` marks as deprecated. See [all issues of the plugin](docs/issues/index.md).
 - Knows that `Url::toString()`, `generateFromRoute()` of the URL generator and `assemble()` of the unrouted URL assembler return a `string`, and a `GeneratedUrl` only if you ask for the metadata.
+- Knows that `extend()` of a query returns the extender, such as `PagerSelectExtender`, so that its methods and its SQL checks work. Psalm still reports `ArgumentTypeCoercion` if you give the class as a string.
 - Allows translated text and other Drupal markup to be joined with strings using `.` and `.=`.
 - Knows that `id()` of an entity is not null once `isNew()` was false, and with Psalm 7.59 or newer, that `getKey()` and `getLinkTemplate()` of an entity type return a string after `hasKey()` and `hasLinkTemplate()`.
 - Reads the entity types and field types of core, contributed and custom modules:

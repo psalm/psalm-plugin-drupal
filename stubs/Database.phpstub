@@ -57,6 +57,16 @@ interface ConditionInterface
     public function where($snippet, $args = []);
 }
 
+interface ExtendableInterface
+{
+    /**
+     * @template T of ExtendableInterface
+     * @param class-string<T> $extender_name
+     * @return T
+     */
+    public function extend($extender_name);
+}
+
 interface SelectInterface extends ConditionInterface, AlterableInterface, ExtendableInterface, PlaceholderInterface
 {
     /**

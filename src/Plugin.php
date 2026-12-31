@@ -24,6 +24,7 @@ final class Plugin implements PluginEntryPointInterface, PluginFileExtensionsInt
     private const HANDLERS = [
         Hooks\ClassFileLocator::class,
         Hooks\ServiceReturnTypeProvider::class,
+        Hooks\ExtenderReturnTypeProvider::class,
         Hooks\RouteParameterTaints::class,
         Hooks\FormValueTaints::class,
         Hooks\RenderArraySinks::class,
@@ -91,7 +92,13 @@ final class Plugin implements PluginEntryPointInterface, PluginFileExtensionsInt
         $files = $project->getProceduralFiles();
         $codebase->scanner->addFilesToShallowScan(\array_combine($files, $files));
 
-        foreach ([...\array_values($project->getServices()), ...$entity_types->getClasses()] as $class) {
+        // extend() can name an extender of core in a string only, and Psalm does not scan a class for that
+        $extenders = [
+            'Drupal\Core\Database\Query\PagerSelectExtender',
+            'Drupal\Core\Database\Query\TableSortExtender',
+        ];
+
+        foreach ([...\array_values($project->getServices()), ...$entity_types->getClasses(), ...$extenders] as $class) {
             $codebase->queueClassLikeForScanning($class, false, false);
         }
     }

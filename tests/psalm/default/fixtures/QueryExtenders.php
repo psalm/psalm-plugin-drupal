@@ -1,0 +1,43 @@
+<?php // extend() of a query returns the extender, so its methods and sinks are known
+
+declare(strict_types=1);
+
+namespace QueryExtenders;
+
+use Drupal\Core\Database\Connection;
+use Drupal\Core\Database\Query\PagerSelectExtender;
+use Drupal\Core\Database\Query\Select;
+use Drupal\Core\Database\Query\TableSortExtender;
+use Symfony\Component\HttpFoundation\Request;
+
+use function Psalm\Testing\assertType;
+
+function classNames(Connection $database, Request $request): void
+{
+    $name = $request->query->getString('name');
+    $pager = $database->select('users', 'u')->extend(PagerSelectExtender::class);
+    $pager->limit(50);
+    $pager->leftJoin('users', 'u', "u.name = '$name'"); // error: TaintedSql "Detected tainted SQL"
+    $pager->addJoin('LEFT', 'users', 'u', "u.name = '$name'"); // error: TaintedSql "Detected tainted SQL"
+    assertType('\Drupal\Core\Database\Query\TableSortExtender', $pager->extend(TableSortExtender::class));
+}
+
+// Modules often pass the class as a string, which Psalm reports but the plugin still understands
+function strings(Connection $database, Select $select, string $extender): void
+{
+    // error: ArgumentTypeCoercion
+    $pager = $database->select('users', 'u')->extend('Drupal\Core\Database\Query\PagerSelectExtender');
+    assertType('\Drupal\Core\Database\Query\PagerSelectExtender', $pager);
+    // error: ArgumentTypeCoercion
+    assertType('\Drupal\Core\Database\Query\TableSortExtender', $pager->extend('\Drupal\Core\Database\Query\TableSortExtender'));
+    // error: ArgumentTypeCoercion
+    assertType('\Drupal\Core\Database\Query\PagerSelectExtender', $select->extend('\Drupal\Core\Database\Query\PagerSelectExtender'));
+
+    // error: ArgumentTypeCoercion, UndefinedClass
+    assertType('\Drupal\Core\Database\Query\ExtendableInterface', $select->extend('Drupal\example\MissingExtender'));
+    // error: ArgumentTypeCoercion
+    assertType('\Drupal\Core\Database\Query\ExtendableInterface', $select->extend('stdClass'));
+    // error: ArgumentTypeCoercion
+    assertType('\Drupal\Core\Database\Query\ExtendableInterface', $select->extend($extender));
+    $select->extend(\stdClass::class); // error: InvalidArgument
+}

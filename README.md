@@ -154,7 +154,7 @@ Report a vulnerability in a module to the [Drupal Security Team](https://www.dru
 ```shell
 composer install
 composer cs      # fix the code style of the plugin
-composer check   # composer.json, code style, dependencies, docs of the issues, types with Psalm, fixtures in tests/psalm
+composer check   # composer.json, code style, dependencies, docs of the issues, types with Psalm, fixtures in tests/psalm, a run on one path
 ```
 
 A nightly workflow also runs `composer check` against the development branches of Psalm and Drupal, and opens an issue when it fails, so that a break shows up before their release.

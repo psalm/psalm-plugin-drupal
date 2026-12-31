@@ -29,7 +29,8 @@ final class ServiceReferences implements AfterCodebasePopulatedInterface
     public static function afterCodebasePopulated(AfterCodebasePopulatedEvent $event): void
     {
         $codebase = $event->getCodebase();
-        // `psalm path/to/File.php` only asks for the issues of that path
+        // `psalm path/to/File.php` only asks for the issues of that path. The field that tells it is internal.
+        // @todo-by https://github.com/vimeo/psalm/issues/19062 use the public way to ask, once a Psalm release has it
         if ($codebase->analyzer->analyzes_part_of_the_project) {
             return;
         }

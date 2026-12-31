@@ -1,0 +1,3 @@
+name: sited
+type: module
+core_version_requirement: ^11 || ^12

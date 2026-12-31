@@ -75,9 +75,17 @@ final class Project
         $project = \rtrim(self::normalize($base_dir), \DIRECTORY_SEPARATOR) . \DIRECTORY_SEPARATOR;
         $visited = [];
         $extensions = [];
+        $weights = [];
         foreach ($directories as $directory) {
-            foreach (self::findInfoFiles($directory, $project, $visited) as $file) {
-                $extensions[\basename($file, '.info.yml')] ??= \dirname($file);
+            foreach (self::findInfoFiles($directory, $project, $visited) as $installed => $file) {
+                $name = \basename($file, '.info.yml');
+                $weight = self::getWeight($core, $installed);
+                // As in Drupal's ExtensionDiscovery, a later copy replaces one that does not weigh more. It takes the
+                // place of the first one in the array, as the order decides which definition of a service wins.
+                if (!isset($extensions[$name]) || ($weight > 0 && $weight >= $weights[$name])) {
+                    $extensions[$name] = \dirname($file);
+                    $weights[$name] = $weight;
+                }
             }
         }
 
@@ -640,6 +648,37 @@ final class Project
         $real = \realpath($path);
 
         return $real === false ? $path : $real;
+    }
+
+    /**
+     * The rule of Drupal's ExtensionDiscovery: core, then profiles, sites/all, the root and the directory of the site.
+     *
+     * @return int 0 for an info file that Drupal does not find, or only for one of several sites
+     */
+    private static function getWeight(?string $core, string $installed): int
+    {
+        $path = \strtr($installed, '\\', '/');
+        $web = $core === null ? null : \strtr(\dirname($core), '\\', '/') . '/';
+        if ($web === null || !\str_starts_with($path, $web)) {
+            return 0;
+        }
+
+        $path = \substr($path, \strlen($web));
+        // Drupal never enters these directories, which the walk does not skip
+        if (\preg_match('#(^|/)(\.|(Drupal|fixtures|includes|lib|misc)/)#', $path) === 1
+            || \preg_match('#^(core/|sites/all/|sites/default/|)(modules|themes|profiles)/#', $path, $matches) !== 1
+        ) {
+            return 0;
+        }
+
+        if ($matches[2] === 'profiles') {
+            return 3;
+        }
+
+        // A theme weighs less than a module of the same origin, so that it does not replace it
+        $themes = ['core/' => 1, 'sites/all/' => 4, '' => 6, 'sites/default/' => 8][$matches[1]];
+
+        return $matches[2] === 'themes' ? $themes : $themes + 1;
     }
 
     /**

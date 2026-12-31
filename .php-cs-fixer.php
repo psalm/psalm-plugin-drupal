@@ -24,7 +24,7 @@ return (new Config())
     ->setFinder(
         // tests/psalm is left out: the line numbers and odd code of its psalm-tester fixtures are what they test.
         (new Finder())
-            ->in([__DIR__ . '/src', __DIR__ . '/tests/smoke'])
+            ->in([__DIR__ . '/bin', __DIR__ . '/src', __DIR__ . '/tests/smoke'])
             ->append([
                 __FILE__,
             ]),

@@ -60,6 +60,13 @@ function urls(Request $request): void
     $subclass['href'] = $url; // error: TaintedUrlScheme "Detected tainted URL scheme"
     $link['href'] = UrlHelper::filterBadProtocol($url);
     $link->setAttribute('src', UrlHelper::filterBadProtocol($url));
+    // Core drops the ':' of the input
+    $link['href'] = Html::getClass($url) . '.html';
+    $link['href'] = Html::getId($url) . '.html';
+    $link['href'] = Html::getUniqueId($url) . '.html';
+    // Core drops the keys, so the first item decides the scheme
+    $link['href'] = ['https://example.com/', $url];
+    $link['href '] = $url; // error: TaintedUrlScheme "Detected tainted URL scheme"
 }
 
 function others(Connection $database, Request $request): void

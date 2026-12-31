@@ -41,12 +41,14 @@ final class AttributeUrls implements AfterMethodCallAnalysisInterface
         $value = $arguments[1] ?? $arguments['value'] ?? null;
         $types = $source->getNodeTypeProvider();
         $name_type = $name === null ? null : $types->getType($name);
-        if ($value === null || $name_type?->allStringLiterals() !== true) {
+        // Core drops the keys of an array, so which item decides the scheme is unknown
+        if ($value === null || $name_type?->allStringLiterals() !== true || $types->getType($value)?->hasArray()) {
             return;
         }
 
         foreach ($name_type->getLiteralStrings() as $literal) {
-            if (!\in_array(\strtolower($literal->value), self::NAMES, true)) {
+            // HTML ignores whitespace around a name
+            if (!\in_array(\strtolower(\trim($literal->value, " \t\n\r\f")), self::NAMES, true)) {
                 return;
             }
         }

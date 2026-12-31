@@ -49,6 +49,7 @@ class Html
      * @psalm-taint-escape html
      * @psalm-taint-escape has_quotes
      * @psalm-taint-escape html_attribute
+     * @psalm-taint-escape url_scheme
      */
     public static function getClass($class) {}
 
@@ -60,6 +61,7 @@ class Html
      * @psalm-taint-escape html
      * @psalm-taint-escape has_quotes
      * @psalm-taint-escape html_attribute
+     * @psalm-taint-escape url_scheme
      */
     public static function getId($id) {}
 
@@ -71,6 +73,7 @@ class Html
      * @psalm-taint-escape html
      * @psalm-taint-escape has_quotes
      * @psalm-taint-escape html_attribute
+     * @psalm-taint-escape url_scheme
      */
     public static function getUniqueId($id) {}
 }

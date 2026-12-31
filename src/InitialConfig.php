@@ -50,8 +50,8 @@ final class InitialConfig
                 $named[] = "$name/";
             }
         }
-        // Psalm's guess for Drupal in the project directory always has `core`: without it, the project names these
-        if ($root === '' && !isset($guessed['core'])) {
+        // Only a guess of Psalm lists index.php, as `--init` and composer.json name directories
+        if ($root === '' && !isset($guessed['index.php'])) {
             $named = [...$named, ...\array_map(static fn(string $name): string => "$name/", \array_keys($guessed))];
             $guessed = [];
         }

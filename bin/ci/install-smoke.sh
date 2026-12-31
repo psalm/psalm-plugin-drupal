@@ -36,10 +36,20 @@ bash -euxc "$steps"
 
 installed=$(php -r 'require "vendor/autoload.php"; echo strtok(Drupal::VERSION, ".");')
 [ "$installed" = "$major" ] || fail "Drupal $installed is installed"
-# Composer takes the package from Packagist if the checkout does not offer it, and the plugin skips missing stubs
-for path in composer.json src stubs; do
-    diff -r "$root/$path" "vendor/psalm/plugin-drupal/$path" || fail "the installed $path is not that of this checkout"
-done
+# Composer takes the package from Packagist if the checkout does not offer it, where the files may equal those here
+# shellcheck disable=SC2016 # the variables are PHP's
+php -r '
+    $packages = json_decode(file_get_contents("vendor/composer/installed.json"), true)["packages"];
+    $dist = array_column($packages, "dist", "name")["psalm/plugin-drupal"];
+    exit($dist["type"] === "path" && realpath($dist["url"]) === realpath($argv[1]) ? 0 : 1);
+' "$tmp/package" || fail "Composer did not take the plugin from this checkout"
+# The package of the checkout lacks what export-ignore matches, and the plugin skips missing stubs
+count=0
+while IFS= read -r -d '' file; do
+    [ -f "vendor/psalm/plugin-drupal/$file" ] || fail "the installed package has no $file"
+    count=$((count + 1))
+done < <(git -C "$root" ls-tree -r -z --name-only "${ref:-HEAD}" -- composer.json src stubs)
+[ "$count" -gt 0 ] || fail "no tracked files of the plugin to look for"
 
 status=0
 report=$(vendor/bin/psalm --no-cache --no-progress --output-format=text) || status=$?

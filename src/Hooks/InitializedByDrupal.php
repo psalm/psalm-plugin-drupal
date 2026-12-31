@@ -39,7 +39,7 @@ final class InitializedByDrupal implements AfterCodebasePopulatedInterface
         'init' => 'drupal\views\plugin\views\viewsplugininterface',
     ];
 
-    // @todo-by 2027-06-01 remove NULL_IF_NOT_SET if core has `@var string|null`: https://github.com/psalm/psalm-plugin-drupal/issues/63
+    // @todo-by 2027-06-01 remove NULL_IF_NOT_SET if core has `@var string|null`: https://github.com/psalm/psalm-plugin-drupal/issues/67
     /**
      * Class => the property that its constructor sets only under a condition. It has no native type, so it is NULL
      * until then, but core documents it as a string.

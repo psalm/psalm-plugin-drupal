@@ -32,3 +32,27 @@ abstract class SettingsForm extends ConfigFormBase
         Markup::create((string) $form_state->getValue('name'));
     }
 }
+
+/** Only administrators can open the forms that extend it */
+abstract class AdminBaseForm extends FormBase
+{
+    public function submitForm(array &$form, FormStateInterface $form_state): void
+    {
+        Markup::create((string) $form_state->getValue('name'));
+    }
+}
+
+abstract class AdminAddForm extends AdminBaseForm {}
+
+abstract class AdminEditForm extends AdminBaseForm {}
+
+/** Administrators open it as it is, but a form that extends it asks for no permission of administrators */
+abstract class SharedForm extends FormBase
+{
+    public function submitForm(array &$form, FormStateInterface $form_state): void
+    {
+        Markup::create((string) $form_state->getValue('name')); // error: TaintedHtml "Detected tainted HTML"
+    }
+}
+
+abstract class SharedEditorForm extends SharedForm {}

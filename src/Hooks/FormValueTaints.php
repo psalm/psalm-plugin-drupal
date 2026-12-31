@@ -7,7 +7,9 @@ namespace Psalm\DrupalPlugin\Hooks;
 use Psalm\Codebase;
 use Psalm\CodeLocation;
 use Psalm\DrupalPlugin\Project;
+use Psalm\Plugin\EventHandler\AfterCodebasePopulatedInterface;
 use Psalm\Plugin\EventHandler\AfterMethodCallAnalysisInterface;
+use Psalm\Plugin\EventHandler\Event\AfterCodebasePopulatedEvent;
 use Psalm\Plugin\EventHandler\Event\AfterMethodCallAnalysisEvent;
 
 /**
@@ -17,7 +19,7 @@ use Psalm\Plugin\EventHandler\Event\AfterMethodCallAnalysisEvent;
  * security team does not count what an administrator can do as a vulnerability. Everything a plugin does with its
  * configuration would be reported otherwise.
  */
-final class FormValueTaints implements AfterMethodCallAnalysisInterface
+final class FormValueTaints implements AfterCodebasePopulatedInterface, AfterMethodCallAnalysisInterface
 {
     private const FORM_STATE = 'Drupal\Core\Form\FormStateInterface';
     private const METHODS = ['getvalue' => true, 'getvalues' => true, 'getuserinput' => true];
@@ -27,12 +29,30 @@ final class FormValueTaints implements AfterMethodCallAnalysisInterface
     private const ENTITY_FORM = 'Drupal\Core\Entity\EntityForm';
     private const CONTENT_ENTITY_FORM = 'Drupal\Core\Entity\ContentEntityForm';
 
-    /** @var array<string, true> */
-    private static array $restricted_forms = [];
+    /** @var array<string, bool> class in lower case => whether only administrators can open it */
+    private static array $forms = [];
+
+    /** @var array<string, bool> the same, with the classes that the forms extend */
+    private static array $restricted = [];
 
     public static function configure(Project $project): void
     {
-        self::$restricted_forms = $project->getRestrictedForms();
+        self::$forms = $project->getForms();
+    }
+
+    /**
+     * The code of a form also runs in the forms that extend it, so it is only for administrators if all of them are.
+     */
+    #[\Override]
+    public static function afterCodebasePopulated(AfterCodebasePopulatedEvent $event): void
+    {
+        $classes = $event->getCodebase()->classlike_storage_provider;
+        self::$restricted = self::$forms;
+        foreach (self::$forms as $form => $restricted) {
+            foreach ($classes->has($form) ? $classes->get($form)->parent_classes : [] as $parent => $_) {
+                self::$restricted[$parent] = (self::$restricted[$parent] ?? true) && $restricted;
+            }
+        }
     }
 
     #[\Override]
@@ -68,7 +88,7 @@ final class FormValueTaints implements AfterMethodCallAnalysisInterface
 
     private static function isConfiguration(Codebase $codebase, string $class): bool
     {
-        return isset(self::$restricted_forms[\strtolower($class)])
+        return (self::$restricted[\strtolower($class)] ?? false)
             || self::isA($codebase, $class, self::CONFIG_FORM)
             || self::isA($codebase, $class, self::PLUGIN_FORM)
             || (self::isA($codebase, $class, self::ENTITY_FORM)

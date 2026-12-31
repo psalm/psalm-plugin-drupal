@@ -26,6 +26,30 @@ example.admin_form:
     _form: '\Drupal\example\Form\AdminForm'
   requirements:
     _permission: 'use example,administer example'
+example.admin_add_form:
+  path: '/admin/form/add'
+  defaults:
+    _form: '\Drupal\example\Form\AdminAddForm'
+  requirements:
+    _permission: 'administer example'
+example.admin_edit_form:
+  path: '/admin/form/edit'
+  defaults:
+    _form: '\Drupal\example\Form\AdminEditForm'
+  requirements:
+    _permission: 'administer example'
+example.shared_form:
+  path: '/admin/shared'
+  defaults:
+    _form: '\Drupal\example\Form\SharedForm'
+  requirements:
+    _permission: 'administer example'
+example.shared_editor_form:
+  path: '/admin/shared/{example_type}'
+  defaults:
+    _form: '\Drupal\example\Form\SharedEditorForm'
+  requirements:
+    _entity_access: 'example_type.update'
 example.report:
   path: '/report/{name}/{item}'
   defaults:

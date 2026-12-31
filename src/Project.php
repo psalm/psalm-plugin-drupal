@@ -242,29 +242,23 @@ final class Project
     }
 
     /**
-     * The forms that only administrators can open: each of their routes asks for a permission with `restrict access`
+     * The forms that routes name
      *
-     * @return array<string, true> class in lower case => true
+     * @return array<string, bool> class in lower case => whether only administrators can open it: each of its routes
+     *     asks for a permission with `restrict access`
      */
-    public function getRestrictedForms(): array
+    public function getForms(): array
     {
-        $restricted = [];
-        $open = [];
+        $forms = [];
         foreach ($this->getRoutes() as $route) {
             $form = self::getString(self::getArray($route, 'defaults') ?? [], '_form');
-            if ($form === null) {
-                continue;
-            }
-
-            $class = \strtolower(\ltrim($form, '\\'));
-            if ($this->isRestricted($route)) {
-                $restricted[$class] = true;
-            } else {
-                $open[$class] = true;
+            if ($form !== null) {
+                $class = \strtolower(\ltrim($form, '\\'));
+                $forms[$class] = ($forms[$class] ?? true) && $this->isRestricted($route);
             }
         }
 
-        return \array_diff_key($restricted, $open);
+        return $forms;
     }
 
     /**

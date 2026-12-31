@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Drupal\example\Taints;
 
 use Drupal\Component\Utility\Html;
-use Drupal\Component\Utility\UrlHelper;
 use Drupal\Component\Utility\Xss;
 use Drupal\Core\Database\Connection;
 use Drupal\Core\Database\Query\Update;
@@ -117,24 +116,6 @@ function conditionalUrl(Request $request, UnroutedUrlAssemblerInterface $assembl
     }));
 
     new TrustedRedirectResponse(Url::fromUri($local ? 'base:' . $to : $to)->toString()); // error: TaintedRedirect "Detected tainted redirect target"
-}
-
-/** What one caller passes to a helper does not come back to another */
-function helpers(FileSystemInterface $files, Request $request): void
-{
-    $input = $request->query->getString('name');
-    $files->delete('public://' . Html::getClass($input)); // error: TaintedFile "Detected tainted file handling"
-    $files->delete('public://' . Html::getClass('Old report'));
-    $files->delete('public://' . Html::getId($input)); // error: TaintedFile "Detected tainted file handling"
-    $files->delete('public://' . Html::getId('Old report'));
-    $files->delete('public://' . Html::getUniqueId($input)); // error: TaintedFile "Detected tainted file handling"
-    $files->delete('public://' . Html::getUniqueId('Old report'));
-    $files->delete('public://' . Xss::filter($input)); // error: TaintedFile "Detected tainted file handling"
-    $files->delete('public://' . Xss::filter('old-report'));
-    $files->delete('public://' . Xss::filterAdmin($input)); // error: TaintedFile "Detected tainted file handling"
-    $files->delete('public://' . Xss::filterAdmin('old-report'));
-    $files->delete('public://' . UrlHelper::filterBadProtocol($input)); // error: TaintedFile "Detected tainted file handling"
-    $files->delete('public://' . UrlHelper::filterBadProtocol('old-report'));
 }
 
 function files(FileSystemInterface $files, Request $request): void

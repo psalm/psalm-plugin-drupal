@@ -143,6 +143,7 @@ function helpers(FileSystemInterface $files, Request $request, bool $choose): vo
     $files->delete('public://' . Html::getClass('report-' . $input)); // error: TaintedFile "Detected tainted file handling"
     $files->delete('public://' . Html::getClass($choose ? 'old' : $input)); // error: TaintedFile "Detected tainted file handling"
     $files->delete('public://' . Html::getClass(class: $input)); // error: TaintedFile "Detected tainted file handling"
+    $files->delete('public://' . Xss::filter(allowed_html_tags: ['b'], string: $input)); // error: TaintedFile "Detected tainted file handling"
     $files->delete('public://' . Html::getClass(...[$input])); // error: TaintedFile "Detected tainted file handling"
     $files->delete('public://' . Html::getId(Html::getClass($input))); // error: TaintedFile "Detected tainted file handling"
 }

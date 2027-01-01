@@ -14,7 +14,8 @@ use Psalm\Plugin\EventHandler\RemoveTaintsInterface;
  * A helper returns no input if its argument cannot hold any, such as a literal. All calls share the flow of the stub,
  * so without this hook the input of another caller comes back. An annotation in the stub loses real input:
  * `@psalm-taint-specialize` that of `Html::getClass(...)` given as a callable, even if other code calls the method,
- * and a conditional `@psalm-taint-escape` that of an argument whose docblock type is wrong.
+ * and a conditional `@psalm-taint-escape` of `getClass()`, whose parameter is `mixed`, that of an argument whose
+ * docblock type is wrong.
  *
  * @todo-by https://github.com/vimeo/psalm/issues/19051 check if `@psalm-taint-specialize` in the stub can replace this class
  */
@@ -53,8 +54,15 @@ final class HelperTaints implements RemoveTaintsInterface
             return 0;
         }
 
+        // Psalm knows the real flows of a helper whose body it analyzes, such as through the cache of `Html`
+        $codebase = $event->getCodebase();
+        $classes = $codebase->classlike_storage_provider;
+        if (!$classes->has($class) || !$classes->get($class)->stubbed) {
+            return 0;
+        }
+
         $type = $event->getStatementsSource()->getNodeTypeProvider()->getType($argument->value);
-        $input = $event->getCodebase()->getInputTaints();
+        $input = $codebase->getInputTaints();
         $removed = $type?->getTaintsToRemove($input) ?? 0;
 
         // All or nothing: no string can hold a NoSQL query, so each call would get its own node, and Psalm would print

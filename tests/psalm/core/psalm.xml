@@ -1,0 +1,21 @@
+<?xml version="1.0"?>
+<!-- Psalm analyzes a helper of core itself, as in a checkout of core -->
+<psalm
+    errorLevel="1"
+    findUnusedCode="false"
+    findUnusedPsalmSuppress="true"
+    ensureOverrideAttribute="false"
+    loadLibraryPlugins="false"
+    xmlns="https://getpsalm.org/schema/config"
+>
+    <plugins>
+        <pluginClass class="Psalm\DrupalPlugin\Plugin">
+        </pluginClass>
+    </plugins>
+    <projectFiles>
+        <directory name="fixtures"/>
+        <ignoreFiles>
+            <directory name="../../../vendor"/>
+        </ignoreFiles>
+    </projectFiles>
+</psalm>

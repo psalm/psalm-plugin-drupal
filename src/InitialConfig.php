@@ -36,8 +36,9 @@ final class InitialConfig
         }
 
         $root = \substr(\dirname($core) . '/', \strlen($dir) + 1); // `web/`, or empty
-        if (!\is_file("$dir/{$root}index.php")) {
-            return; // no scaffolded site: core is only a dependency in vendor/
+        // Composer's scaffold writes index.php, which a site may not have run yet
+        if (!\is_dir("$dir/{$root}modules") && !\is_file("$dir/{$root}index.php")) {
+            return; // no site: core is only a dependency in vendor/
         }
 
         $guessed = [];
@@ -46,8 +47,9 @@ final class InitialConfig
             if ($path->getName() === 'ignoreFiles') {
                 continue;
             }
-            $name = self::getName($path);
-            if ($name === '.') {
+            $name = self::getName((string) $path['name']);
+            // Leave the list if it names all code: the project, or a web/ that composer.json names, which a guess repeats
+            if ($name === '.' || ("$name/" === $root && \in_array($name, self::getAutoloaded($dir), true))) {
                 return;
             }
             if ($root === '' ? \in_array($name, self::GUESSED, true) : "$name/" === $root) {
@@ -56,10 +58,15 @@ final class InitialConfig
                 $named[] = "$name/";
             }
         }
-        // Only a guess of Psalm lists index.php, as `--init` and composer.json name directories
-        if ($root === '' && !isset($guessed['index.php'])) {
-            $named = [...$named, ...\array_map(static fn(string $name): string => "$name/", \array_keys($guessed))];
-            $guessed = [];
+        if ($root === '') {
+            // Only a guess of Psalm lists index.php, as `--init` and composer.json name directories. Without an
+            // index.php, a list with core is a guess too. The "" path of composer.json adds a guess to its other paths.
+            $is_guess = isset($guessed['index.php']) || (isset($guessed['core']) && !\is_file("$dir/index.php"));
+            $kept = $is_guess ? \array_intersect_key($guessed, \array_flip(self::getAutoloaded($dir))) : $guessed;
+            $guessed = \array_diff_key($guessed, $kept);
+            foreach (\array_keys($kept) as $name) {
+                $named[] = "$name/";
+            }
         }
         foreach ($guessed as $path) {
             unset($path[0]); // removes the element itself
@@ -127,7 +134,7 @@ final class InitialConfig
     {
         $named = [];
         foreach ($init->xml->projectFiles->directory ?? [] as $path) {
-            $named[] = self::getName($path) . '/';
+            $named[] = self::getName((string) $path['name']) . '/';
         }
         if (\in_array('./', $named, true)) {
             return;
@@ -163,11 +170,38 @@ final class InitialConfig
     }
 
     /**
-     * A path of `<projectFiles>` relative to the project, however composer.json or the user wrote it
+     * The psr-4 and psr-0 paths in the composer.json that Psalm reads
+     *
+     * @return list<string>
      */
-    private static function getName(\SimpleXMLElement $path): string
+    private static function getAutoloaded(string $dir): array
     {
-        $name = \rtrim(\strtr((string) $path['name'], '\\', '/'), '/');
+        // The name as Composer and Psalm take it, whose method for this is internal. It only picks one of the files of
+        // the project, as a path built from the environment is tainted.
+        $manifest = \basename(\trim((string) \getenv('COMPOSER')));
+        $manifest = $manifest === '' ? 'composer.json' : $manifest;
+        $composer = [];
+        foreach (\array_intersect((array) \scandir($dir), [$manifest]) as $file) {
+            $composer = (array) \json_decode((string) \file_get_contents("$dir/$file"), true);
+        }
+        $autoload = (array) ($composer['autoload'] ?? []);
+        $paths = [$autoload['psr-4'] ?? [], $autoload['psr-0'] ?? []];
+        $names = [];
+        \array_walk_recursive($paths, static function (mixed $path) use (&$names): void {
+            if (\is_string($path)) {
+                $names[] = self::getName($path);
+            }
+        });
+
+        return $names;
+    }
+
+    /**
+     * A path relative to the project, however composer.json or the user wrote it
+     */
+    private static function getName(string $path): string
+    {
+        $name = \rtrim(\strtr($path, '\\', '/'), '/');
 
         return \str_starts_with($name, './') ? \substr($name, 2) : $name;
     }

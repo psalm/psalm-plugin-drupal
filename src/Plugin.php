@@ -38,6 +38,7 @@ final class Plugin implements
         Hooks\ResponseContentTypes::class,
         Hooks\FormValueTaints::class,
         Hooks\UrlTaints::class,
+        Hooks\RedirectSinks::class,
         Hooks\RenderArraySinks::class,
         Hooks\PlaceholderTaints::class,
         Hooks\CallbackReferences::class,

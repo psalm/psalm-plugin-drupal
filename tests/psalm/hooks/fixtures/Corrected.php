@@ -124,6 +124,11 @@ function corrected_query_alter($query) // error: MissingParamType
 {
 }
 
+/** Implements hook_query_TAG_alter() for the tag node_access. */
+function corrected_query_node_access_alter($query) // error: MissingParamType
+{
+}
+
 /** Implements hook_views_query_alter(). */
 function corrected_views_query_alter($view, $query) // error: MissingParamType "$query"
 {

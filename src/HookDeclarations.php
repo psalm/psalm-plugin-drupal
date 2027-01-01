@@ -57,6 +57,7 @@ final class HookDeclarations
         // The examples use what only the usual SQL class has, not the declared type
         'migrate_MIGRATION_ID_prepare_row' => [1 => null],
         'migrate_prepare_row' => [1 => null],
+        'query_TAG_alter' => [null],
         'query_alter' => [null],
         'views_query_alter' => [1 => null],
         // The purged field can also be a base field

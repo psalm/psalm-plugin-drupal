@@ -183,6 +183,7 @@ final class DefinitionFile
         $has_class = false;
         $restricted = [];
         $replaced = [];
+        $is_name_known = true;
         while ($expr instanceof MethodCall) {
             $name = $expr->name instanceof Identifier ? $expr->name->name : '';
             $arguments = $expr->isFirstClassCallable() ? [] : $expr->getArgs();
@@ -191,21 +192,21 @@ final class DefinitionFile
             }
 
             $has_class = $has_class || $name === 'setClass';
-            $property = \str_ends_with($name, 'PropertyConstraints') ? self::getString($arguments[0]->value ?? null) : null;
-            if ($property === null || !isset($replaced[$property])) {
+            $is_property = \str_ends_with($name, 'PropertyConstraints');
+            $property = $is_property ? self::getString($arguments[0]->value ?? null) : null;
+            if ($property === null || !($replaced[$property] ?? false)) {
                 $restricted = [...$restricted, ...self::getRestricted($name, $arguments)];
             }
 
-            // The last call comes first here, and setPropertyConstraints() replaces what earlier calls said of the
-            // property. If not all of its constraints can be read, the earlier ones may still be among them.
+            // The last call comes first here. setPropertyConstraints() replaces what earlier calls said of the property.
+            // But if a later call cannot be read, it may say the same again, so the earlier calls still count.
             $constraints = $arguments[1]->value ?? null;
-            if ($property !== null
-                && $name === 'setPropertyConstraints'
-                && $constraints instanceof Array_
-                && !\in_array(null, self::getKeys($constraints), true)
-            ) {
-                $replaced[$property] = true;
+            $is_read = $constraints instanceof Array_ && !\in_array(null, self::getKeys($constraints), true);
+            if ($property !== null && ($name === 'setPropertyConstraints' || !$is_read)) {
+                $replaced[$property] ??= $is_read && $is_name_known;
             }
+
+            $is_name_known = $is_name_known && (!$is_property || $property !== null);
 
             $expr = $expr->var;
         }

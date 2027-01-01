@@ -66,4 +66,7 @@ function replaced_constraints(Shelf $shelf): void
     // The plugin cannot read all of these new constraints, so the earlier ones still count
     Markup::create($shelf->get('replaced_by_constant')->title);
     Markup::create($shelf->get('replaced_by_spread')->title);
+    Markup::create($shelf->get('constant_last')->title);
+    Markup::create($shelf->get('constant_name_last')->title);
+    Markup::create($shelf->get('constant_first')->title); // error: TaintedStoredHtml
 }

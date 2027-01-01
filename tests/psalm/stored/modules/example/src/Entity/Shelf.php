@@ -14,6 +14,7 @@ use Drupal\Core\StringTranslation\TranslatableMarkup;
 abstract class Shelf extends ContentEntityBase
 {
     private const DIRECTIONS = ['AllowedValues' => ['choices' => ['North', 'South']]];
+    private const TITLE = 'title';
 
     #[\Override]
     public static function baseFieldDefinitions(EntityTypeInterface $entity_type): array
@@ -42,6 +43,18 @@ abstract class Shelf extends ContentEntityBase
         $fields['replaced_by_spread'] = BaseFieldDefinition::create('link')
             ->addPropertyConstraints('title', ['AllowedValues' => ['choices' => ['North', 'South']]])
             ->setPropertyConstraints('title', [...self::DIRECTIONS, 'Length' => ['max' => 32]]);
+        $fields['constant_last'] = BaseFieldDefinition::create('link')
+            ->addPropertyConstraints('title', ['AllowedValues' => ['choices' => ['North', 'South']]])
+            ->setPropertyConstraints('title', ['Length' => ['max' => 32]])
+            ->addPropertyConstraints('title', self::DIRECTIONS);
+        $fields['constant_name_last'] = BaseFieldDefinition::create('link')
+            ->addPropertyConstraints('title', ['AllowedValues' => ['choices' => ['North', 'South']]])
+            ->setPropertyConstraints('title', ['Length' => ['max' => 32]])
+            ->setPropertyConstraints(self::TITLE, ['AllowedValues' => ['choices' => ['North', 'South']]]);
+        $fields['constant_first'] = BaseFieldDefinition::create('link')
+            ->addPropertyConstraints('title', ['AllowedValues' => ['choices' => ['North', 'South']]])
+            ->setPropertyConstraints(self::TITLE, self::DIRECTIONS)
+            ->setPropertyConstraints('title', ['Length' => ['max' => 32]]);
         $fields['whole_field'] = BaseFieldDefinition::create('string')
             ->addConstraint('AllowedValues', ['choices' => ['red', 'blue']])
             ->setPropertyConstraints('value', ['Length' => ['max' => 32]]);

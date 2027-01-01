@@ -59,9 +59,12 @@ final class UsedByDrupal implements AfterCodebasePopulatedInterface
      */
     private const READ_BY_NAME = [
         'drupal\component\annotation\plugin' => 1,
-        'drupal\component\plugin\attribute\plugin' => 2,
+        self::ATTRIBUTE_BASE => 2,
         'symfony\component\validator\constraint' => 1,
     ];
+    private const ATTRIBUTE_BASE = 'drupal\component\plugin\attribute\attributebase';
+    /** An attribute with a get() that returns only the ID, the class and the provider */
+    private const PLUGIN_ID = 'drupal\component\plugin\attribute\pluginid';
     private const CONFIG_ENTITY = 'drupal\core\config\entity\configentitybase';
     private const CONFIG_EXPORT = '/\bconfig_export\s*=\s*\{([^}]*)/';
     /** `"property"` or `"property" = "name in the configuration"` */
@@ -251,7 +254,12 @@ final class UsedByDrupal implements AfterCodebasePopulatedInterface
         string $file,
         string $info,
     ): void {
-        $read = \max([0, ...\array_values(\array_intersect_key(self::READ_BY_NAME, $storage->parent_classes))]);
+        $bases = $storage->parent_classes;
+        if (isset($bases[self::PLUGIN_ID])) {
+            unset($bases[self::ATTRIBUTE_BASE]);
+        }
+
+        $read = \max([0, ...\array_values(\array_intersect_key(self::READ_BY_NAME, $bases))]);
         $exported = isset($storage->parent_classes[self::CONFIG_ENTITY])
             ? self::getExportedProperties($codebase, $storage, $file)
             : [];

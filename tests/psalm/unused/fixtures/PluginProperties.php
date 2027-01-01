@@ -3,7 +3,9 @@
 declare(strict_types=1);
 
 namespace Drupal\example\Attribute {
+    use Drupal\Component\Plugin\Attribute\AttributeBase;
     use Drupal\Component\Plugin\Attribute\Plugin;
+    use Drupal\Component\Plugin\Attribute\PluginID;
 
     #[\Attribute(\Attribute::TARGET_CLASS)]
     final class Flavor extends Plugin
@@ -16,6 +18,19 @@ namespace Drupal\example\Attribute {
             protected readonly array $keys = [],
             private readonly ?string $secret = null, // error: UnusedProperty "Flavor::$secret"
         ) {}
+    }
+
+    #[\Attribute(\Attribute::TARGET_CLASS)]
+    final class Direct extends AttributeBase
+    {
+        public ?string $label = null;
+    }
+
+    // get() of PluginID returns only the ID, the class and the provider
+    #[\Attribute(\Attribute::TARGET_CLASS)]
+    final class OnlyId extends PluginID
+    {
+        public ?string $label = null; // error: PossiblyUnusedProperty "OnlyId::$label"
     }
 
     #[\Attribute(\Attribute::TARGET_CLASS)]
@@ -44,10 +59,14 @@ namespace Drupal\example\Annotation {
 
 namespace Drupal\example\Plugin\Flavor {
     use Drupal\example\Annotation\Taste;
+    use Drupal\example\Attribute\Direct;
     use Drupal\example\Attribute\Flavor;
     use Drupal\example\Attribute\NoPlugin;
+    use Drupal\example\Attribute\OnlyId;
 
     #[Flavor('vanilla')]
+    #[Direct('vanilla')]
+    #[OnlyId('vanilla')]
     #[NoPlugin]
     final class Vanilla
     {

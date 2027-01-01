@@ -39,6 +39,7 @@ final class Plugin implements
         Hooks\FormValueTaints::class,
         Hooks\UrlTaints::class,
         Hooks\RedirectSinks::class,
+        Hooks\UncheckedRedirects::class,
         Hooks\RenderArraySinks::class,
         Hooks\PlaceholderTaints::class,
         Hooks\CallbackReferences::class,

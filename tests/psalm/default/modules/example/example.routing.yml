@@ -164,3 +164,15 @@ example.autocomplete.unnamed:
     _controller: '\Drupal\example\Autocomplete\MatchController::unnamed'
   requirements:
     _permission: 'use example'
+example.autocomplete.replaced:
+  path: '/autocomplete/replaced'
+  defaults:
+    _controller: '\Drupal\example\Autocomplete\MatchController::replaced'
+  requirements:
+    _permission: 'use example'
+example.autocomplete.appended:
+  path: '/autocomplete/appended'
+  defaults:
+    _controller: '\Drupal\example\Autocomplete\MatchController::appended'
+  requirements:
+    _permission: 'use example'

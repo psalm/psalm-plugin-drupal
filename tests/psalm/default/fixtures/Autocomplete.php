@@ -34,14 +34,10 @@ final class MatchController
 
     public function keyed(string $name): JsonResponse // error: TaintedHtml "Detected tainted HTML"
     {
-        $matches = [];
-        foreach ([1, 2] as $id) {
-            $matches[$id]['label'] = $name . $id;
-        }
-
+        $matches = [['label' => ''], ['label' => '']];
         // The loop that stays silent must escape
-        foreach ($matches as $key => $match) {
-            $matches[$key]['label'] = \trim($match['label']);
+        foreach ($matches as $id => $match) {
+            $matches[$id]['label'] = $name . $match['label'];
         }
 
         return new JsonResponse($matches);
@@ -61,10 +57,22 @@ final class MatchController
         // Not on $text: a match would narrow it to the literal of the arm, which has no taint
         return match ($request->query->getString('case')) {
             'escaped' => new JsonResponse([['value' => $text, 'label' => Html::escape($text)]]),
-            'object' => new JsonResponse(['label' => $text]),
+            'object' => new JsonResponse($this->item($text)),
             'message' => new JsonResponse("No $text", 404),
+            'sparse' => new JsonResponse([5 => ['label' => $text]]),
+            'mixed' => new JsonResponse($request->query->all()['q']),
+            'int' => new JsonResponse([['label' => (int) $text]]),
             default => new JsonResponse([['value' => $text, 'label' => 'x', 'name' => $text]]),
         };
+    }
+
+    // setData() replaces what the response had
+    public function replaced(Request $request): JsonResponse
+    {
+        $response = new JsonResponse($this->find($request->query->getString('q')));
+        $response->setData([]);
+
+        return $response;
     }
 
     // Psalm keeps the taints of the labels that these loops replace
@@ -88,9 +96,33 @@ final class MatchController
         return new JsonResponse($matches);
     }
 
+    // The loop escapes what the array has then, not a later match
+    public function appended(Request $request): JsonResponse // error: TaintedHtml "Detected tainted HTML"
+    {
+        $text = $request->query->getString('q');
+        $matches = $this->find($text);
+        foreach ($matches as &$match) {
+            $match['label'] = Html::escape($match['label']);
+        }
+
+        $matches[] = ['label' => $text];
+
+        return new JsonResponse($matches);
+    }
+
     public function unnamed(Request $request): JsonResponse
     {
-        return new JsonResponse($this->find($request->query->getString('q')));
+        $response = new JsonResponse($this->find($request->query->getString('q')));
+        // The object is no HTML, also as JSON
+        echo \json_encode($response);
+
+        return $response;
+    }
+
+    /** @return array<array-key, string> an object, which the type does not tell */
+    private function item(string $text): array
+    {
+        return ['label' => $text];
     }
 
     /** @return list<array{label: string}> */
@@ -115,6 +147,8 @@ function form(array $form): array
     $form['silent']['#autocomplete_route_name'] = 'example.autocomplete.silent';
     $form['by_reference']['#autocomplete_route_name'] = 'example.autocomplete.by_reference';
     $form['by_key']['#autocomplete_route_name'] = 'example.autocomplete.by_key';
+    $form['replaced']['#autocomplete_route_name'] = 'example.autocomplete.replaced';
+    $form['appended']['#autocomplete_route_name'] = 'example.autocomplete.appended';
     // Only a literal name links a controller
     $route = 'example.autocomplete.unnamed';
     $form['unnamed']['#autocomplete_route_name'] = $route;

@@ -55,6 +55,7 @@ paths:
   "src/Hooks/FormValueTaints.php": taint forms
   "src/Hooks/RenderArraySinks.php": taint forms
   "src/Hooks/ViewsQuerySinks.php": taint
+  "src/Hooks/NumericViewsValues.php": taint
   "src/Hooks/CallbackReferences.php": forms
   "src/Hooks/UsedByDrupal.php": plugins
   "src/Hooks/InitializedByDrupal.php": forms plugins

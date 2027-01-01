@@ -34,6 +34,7 @@ final class Plugin implements
         Hooks\ServiceReferences::class,
         Hooks\QueryExtenders::class,
         Hooks\ViewsQuerySinks::class,
+        Hooks\NumericViewsValues::class,
         Hooks\AttributeUrls::class,
         Hooks\RouteParameterTaints::class,
         Hooks\ResponseContentTypes::class,

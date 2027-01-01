@@ -145,6 +145,7 @@ These count as used:
 - The name of a configuration object is lost in a property or parameter declared as `ImmutableConfig`, and its values are `mixed`. `@var ImmutableConfig<'system.site'>` keeps it.
 - Stored XSS is not found, because stored content is no input.
 - The value of a filter that is not exposed counts as input too, because whether a filter is exposed is configuration of the view.
+- An item of the value of a Views filter stays reported after `if (is_numeric($this->value['min']))` alone, because Psalm does not narrow an item of a mixed value there. `isset()` before it, in the same condition, helps.
 - Keys that are assigned later, such as `$build['#pre_render'][] = $x`, are not checked.
 - A form whose route only has `_entity_access` or `_custom_access` counts as a form for visitors.
 - A header of a `Response` that is set after the constructor, as with `$response->headers->set()`, is not read.

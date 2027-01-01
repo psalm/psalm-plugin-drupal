@@ -34,6 +34,15 @@ final class Distance extends FilterPluginBase
         Markup::create((string) $this->value);
     }
 
+    /** As real filters check an item of the mixed value: is_numeric() alone does not narrow it */
+    public function checkedItem(Sql $query): void
+    {
+        if (!empty($this->value['min']) && is_numeric($this->value['min'])) {
+            // error: InvalidOperand
+            $query->addWhereExpression('0', 'distance > ' . $this->value['min']);
+        }
+    }
+
     public function withoutType(): void
     {
         // error: UndefinedMethod
@@ -66,6 +75,53 @@ final class Between extends NumericFilter
     public function sql(Sql $query): void
     {
         $query->addWhereExpression('0', 'distance > ' . $this->value['min']); // error: TaintedSql "Detected tainted SQL"
+    }
+}
+
+/** is_numeric() makes the checked item safe, and no other */
+final class Checked extends FilterPluginBase
+{
+    /** @var array<string, mixed> */
+    public $value = [];
+
+    public function sql(Sql $query): void
+    {
+        if (is_numeric($this->value['min'])) {
+            $snippet = 'distance > ';
+            // error: InvalidOperand
+            $snippet .= $this->value['min'];
+            $query->addWhereExpression('0', $snippet);
+        }
+
+        if (is_numeric($this->value['min'])) {
+            // error: MixedOperand
+            $query->addWhereExpression('0', 'distance < ' . $this->value['max']); // error: TaintedSql "Detected tainted SQL"
+        }
+
+        // error: MixedOperand
+        $query->addWhereExpression('0', 'distance > ' . $this->value['min']); // error: TaintedSql "Detected tainted SQL"
+
+        if (is_string($this->value['min'])) {
+            $query->addWhereExpression('0', 'distance > ' . $this->value['min']); // error: TaintedSql "Detected tainted SQL"
+        }
+
+        $value = $this->value;
+        if (is_numeric($value['min'])) {
+            // error: InvalidOperand
+            $query->addWhereExpression('0', 'distance > ' . $value['min']);
+        }
+    }
+
+    /** @var array<string, string> */
+    private array $argument = [];
+
+    /** A property of this name holds the argument only in a handler of arguments */
+    public function otherProperty(Sql $query): void
+    {
+        $this->argument['min'] = \Drupal::request()->query->getString('min');
+        if (is_numeric($this->argument['min'])) {
+            $query->addWhereExpression('0', 'distance > ' . $this->argument['min']); // error: TaintedSql "Detected tainted SQL"
+        }
     }
 }
 
@@ -103,6 +159,10 @@ final class Name extends ArgumentPluginBase
         $id = $this->argument;
         if (is_numeric($id)) {
             $query->addWhereExpression('0', "id = $id");
+        }
+
+        if (is_numeric($this->argument)) {
+            $query->addWhereExpression('0', 'id = ' . $this->argument);
         }
     }
 }

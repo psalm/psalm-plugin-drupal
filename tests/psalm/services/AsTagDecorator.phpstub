@@ -1,0 +1,9 @@
+<?php // Symfony 7.4, which Drupal 11 uses, does not have this attribute
+
+namespace Symfony\Component\DependencyInjection\Attribute;
+
+#[\Attribute(\Attribute::TARGET_CLASS)]
+final class AsTagDecorator
+{
+    public function __construct(public string $tag) {}
+}

@@ -4,20 +4,42 @@ declare(strict_types=1);
 
 namespace Psalm\DrupalPlugin\Hooks;
 
+use Psalm\Codebase;
 use Psalm\CodeLocation\Raw;
 use Psalm\Config;
 use Psalm\DrupalPlugin\Issues\DeprecatedService;
 use Psalm\DrupalPlugin\Plugin;
 use Psalm\DrupalPlugin\Project;
+use Psalm\Internal\Provider\ClassLikeStorageProvider;
 use Psalm\IssueBuffer;
 use Psalm\Plugin\EventHandler\AfterCodebasePopulatedInterface;
 use Psalm\Plugin\EventHandler\Event\AfterCodebasePopulatedEvent;
+use Psalm\Storage\ClassLikeStorage;
+use Psalm\Storage\FunctionLikeParameter;
+use Psalm\Storage\MethodStorage;
+use Psalm\Type\Atomic\TNamedObject;
+use Psalm\Type\Atomic\TNull;
+use Psalm\Type\Union;
 
 /**
- * Reports deprecated services that the *.services.yml files of the analyzed modules pass to other services.
+ * Reports deprecated services that autowiring passes to a constructor, and those that the *.services.yml files of the
+ * analyzed modules pass to other services.
  */
 final class ServiceReferences implements AfterCodebasePopulatedInterface
 {
+    /** On a class, each of them can set an argument of its constructor */
+    private const ARGUMENT_ATTRIBUTES = [
+        'symfony\component\dependencyinjection\attribute\asdecorator' => true,
+        'symfony\component\dependencyinjection\attribute\astagdecorator' => true,
+        'symfony\component\dependencyinjection\attribute\autoconfigure' => true,
+    ];
+
+    /** The argument of each attribute with which a class decorates other services */
+    private const DECORATING_ATTRIBUTES = [
+        'symfony\component\dependencyinjection\attribute\asdecorator' => 'decorates',
+        'symfony\component\dependencyinjection\attribute\astagdecorator' => 'tag',
+    ];
+
     private static ?Project $project = null;
 
     public static function configure(Project $project): void
@@ -28,14 +50,162 @@ final class ServiceReferences implements AfterCodebasePopulatedInterface
     #[\Override]
     public static function afterCodebasePopulated(AfterCodebasePopulatedEvent $event): void
     {
-        $codebase = $event->getCodebase();
+        if (self::$project !== null) {
+            self::reportParameters(self::$project, $event->getCodebase());
+            self::reportYamlReferences(self::$project, $event->getCodebase());
+        }
+    }
+
+    private static function reportParameters(Project $project, Codebase $codebase): void
+    {
+        $decorated = self::getDecoratedByAttributes($project, $codebase->classlike_storage_provider);
+        if ($decorated === null) {
+            return;
+        }
+
+        foreach ($project->getAutowiredServices() as [$class, $arguments]) {
+            $constructor = self::getConstructor($codebase->classlike_storage_provider, $class);
+            if ($constructor === null) {
+                continue;
+            }
+
+            [$declaring, $method] = $constructor;
+            foreach ($method->params as $position => $parameter) {
+                $type = self::getAutowiredType($parameter);
+                // What `arguments` pass is reported in the YAML file
+                if ($type !== null
+                    && \array_intersect_key($arguments, [$position => 0, '$' . $parameter->name => 0, $type => 0]) === []
+                ) {
+                    $deprecation = $project->getAutowiringDeprecation($type, $decorated);
+                    if ($deprecation !== null) {
+                        $message = "Autowiring passes the service \"$type\" here. $deprecation";
+                        self::reportParameter($codebase, $declaring, $method, $parameter, $message);
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * The ids that the classes of services decorate with an attribute. Null if one of them is not a literal string, as
+     * any service can then be decorated.
+     *
+     * @return array<array-key, mixed>|null ids as keys
+     */
+    private static function getDecoratedByAttributes(Project $project, ClassLikeStorageProvider $classes): ?array
+    {
+        $decorated = [];
+        foreach ($project->getServices() as $class) {
+            foreach ($classes->has($class) ? $classes->get($class)->attributes : [] as $attribute) {
+                $name = self::DECORATING_ATTRIBUTES[\strtolower($attribute->fq_class_name)] ?? null;
+                if ($name === null) {
+                    continue;
+                }
+
+                // It is the first argument, by its position or its name
+                $type = null;
+                foreach ($attribute->args as $argument) {
+                    if (($argument->name ?? $name) === $name) {
+                        $type = $argument->type;
+                        break;
+                    }
+                }
+
+                if (!$type instanceof Union || !$type->isSingleStringLiteral()) {
+                    return null;
+                }
+
+                $value = $type->getSingleStringLiteral()->value;
+                $decorated += $name === 'tag' ? $project->getTaggedServices($value) : [$value => true];
+            }
+        }
+
+        return $decorated;
+    }
+
+    /**
+     * The constructor that the container calls for a class, and the class that has its code: it can be that of a parent
+     * or a trait
+     *
+     * @return array{ClassLikeStorage, MethodStorage}|null
+     */
+    private static function getConstructor(ClassLikeStorageProvider $classes, string $class): ?array
+    {
+        if (!$classes->has($class)) {
+            return null;
+        }
+
+        $storage = $classes->get($class);
+        foreach ($storage->attributes as $attribute) {
+            if (isset(self::ARGUMENT_ATTRIBUTES[\strtolower($attribute->fq_class_name)])) {
+                return null;
+            }
+        }
+
+        $id = $storage->declaring_method_ids['__construct'] ?? null;
+        if ($id === null) {
+            return null;
+        }
+
+        $declaring = $classes->get($id->fq_class_name);
+        $method = $declaring->methods['__construct'] ?? null;
+
+        return $method === null ? null : [$declaring, $method];
+    }
+
+    /**
+     * The class whose name is the id of the service that the container passes, null if that is not certain
+     */
+    private static function getAutowiredType(FunctionLikeParameter $parameter): ?string
+    {
+        // An attribute such as #[Autowire] or #[Target] can choose another service
+        if ($parameter->attributes !== [] || $parameter->is_variadic) {
+            return null;
+        }
+
+        // Symfony passes the service to a nullable or optional parameter too
+        $types = \array_filter(
+            $parameter->signature_type?->getAtomicTypes() ?? [],
+            static fn($type): bool => !$type instanceof TNull,
+        );
+        $type = \count($types) === 1 ? \reset($types) : null;
+
+        return $type instanceof TNamedObject && $type->extra_types === [] ? $type->value : null;
+    }
+
+    private static function reportParameter(
+        Codebase $codebase,
+        ClassLikeStorage $declaring,
+        MethodStorage $constructor,
+        FunctionLikeParameter $parameter,
+        string $message,
+    ): void {
+        // The native type, as `type_location` can be that of a docblock
+        $location = $parameter->signature_type_location;
+        // The constructor of a parent can be in core, and `psalm src/Cart.php` only asks for that file
+        if ($location === null || !$codebase->analyzer->canReportIssues($location->file_path)) {
+            return;
+        }
+
+        // The docblock of a promoted parameter is that of its property
+        $property = $parameter->promoted_property ? $declaring->properties[$parameter->name] ?? null : null;
+
+        // Psalm drops the same issue of a second service with this constructor
+        IssueBuffer::maybeAdd(
+            new DeprecatedService($message, $location),
+            $declaring->suppressed_issues + $constructor->suppressed_issues + ($property->suppressed_issues ?? []),
+        );
+    }
+
+    private static function reportYamlReferences(Project $project, Codebase $codebase): void
+    {
         // `psalm path/to/File.php` only asks for the issues of that path. The field that tells it is internal.
         // @todo-by https://github.com/vimeo/psalm/issues/19062 use the public way to ask, once a Psalm release has it
         if ($codebase->analyzer->analyzes_part_of_the_project) {
             return;
         }
 
-        foreach (self::$project?->getServiceFiles() ?? [] as $file) {
+        foreach ($project->getServiceFiles() as $file) {
             // Psalm compares paths as they are, and on Windows these have `\` except before the file name
             $file = \str_replace('/', \DIRECTORY_SEPARATOR, $file);
             if (!self::isAnalyzed($codebase->config, $file)) {
@@ -44,7 +214,7 @@ final class ServiceReferences implements AfterCodebasePopulatedInterface
 
             $text = (string) \file_get_contents($file);
             foreach (Project::getServiceReferences($text) as $offset => $id) {
-                $deprecation = self::$project?->getServiceDeprecation($id);
+                $deprecation = $project->getServiceDeprecation($id);
                 if ($deprecation === null) {
                     continue;
                 }

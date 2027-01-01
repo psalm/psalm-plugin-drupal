@@ -1,0 +1,55 @@
+parameters:
+  autowired.slot: '$slot'
+services:
+  _defaults: { autowire: true }
+  # Deprecated as an alias, and behind an alias
+  Drupal\autowired\OldAlias: { alias: autowired.new, deprecated: 'The "%alias_id%" alias is deprecated.' }
+  Drupal\autowired\Old: '@autowired.old'
+  autowired.new: { class: Drupal\autowired\Both }
+  autowired.old: { class: Drupal\autowired\Both, deprecated: 'The "%service_id%" service is deprecated.' }
+
+  Drupal\autowired\Cart: ~
+  # One constructor, one report
+  autowired.child: { class: Drupal\autowired\Child }
+  autowired.other_child: { class: Drupal\autowired\Child }
+  autowired.suppressed_class: { class: Drupal\autowired\SuppressedClass }
+  autowired.suppressed_constructor: { class: Drupal\autowired\SuppressedConstructor }
+  autowired.suppressed_parameter: { class: Drupal\autowired\SuppressedParameter }
+  autowired.assigned: { class: Drupal\autowired\Assigned }
+  # What `arguments` pass is only reported here
+  autowired.explicit:
+    class: Drupal\autowired\Explicit
+    arguments: { 0: '@autowired.old', $name: '@autowired.new', Drupal\autowired\OldAlias: '@autowired.new' } # <?php // error: DeprecatedService "The "autowired.old" service is deprecated." ?>
+
+  # The container does not certainly pass a deprecated service to any parameter below
+  Drupal\autowired\Fresh: '@autowired.new'
+  Drupal\autowired\Decorated: { class: Drupal\autowired\Both, deprecated: 'The "%service_id%" service is deprecated.' }
+  autowired.decorator: { class: Drupal\autowired\Decorator, decorates: Drupal\autowired\Decorated }
+  # Autowiring passes the decorator of a decorated id, also behind an alias, whose own deprecation stays
+  Drupal\autowired\Wrapped: '@autowired.wrapped'
+  Drupal\autowired\Renamed: { alias: autowired.wrapped, deprecated: 'The "%alias_id%" alias is deprecated.' }
+  autowired.wrapped: { class: Drupal\autowired\Both, deprecated: 'The "%service_id%" service is deprecated.' }
+  autowired.wrapper: { class: Drupal\autowired\Decorator, decorates: autowired.wrapped }
+  Drupal\autowired\Named: { alias: autowired.new, deprecated: 'The "%alias_id%" alias is deprecated.' }
+  Drupal\autowired\Named $other: '@autowired.missing'
+  Drupal\autowired\Template: { alias: autowired.template, deprecated: 'The "%alias_id%" alias is deprecated.' }
+  autowired.template: { class: Drupal\autowired\Both, abstract: true }
+  Drupal\autowired\Gone: { alias: autowired.missing, deprecated: 'The "%alias_id%" alias is deprecated.' }
+  autowired.off: { class: Drupal\autowired\Silent, autowire: false }
+  autowired.factory: { class: Drupal\autowired\Silent, factory: ['Drupal\autowired\Silent', create] }
+  autowired.middleware: { class: Drupal\autowired\Middleware, arguments: ['@autowired.new'], tags: [{ name: http_middleware }] }
+  autowired.redefined: { class: Drupal\autowired\Silent }
+  autowired.slotted: { class: Drupal\autowired\Slotted, arguments: { '%autowired.slot%': '@autowired.new' } }
+  # A compiler pass can remove or replace a service with such a tag
+  Drupal\autowired\Excluded: { alias: autowired.excluded, deprecated: 'The "%alias_id%" alias is deprecated.' }
+  autowired.excluded: { class: Drupal\autowired\Both, tags: [{ name: container.excluded }] }
+  Drupal\autowired\Storage: '@autowired.storage'
+  autowired.storage: { class: Drupal\autowired\Both, deprecated: 'The "%service_id%" service is deprecated.', tags: [{ name: backend_overridable }] }
+  pgsql.autowired.storage: { class: Drupal\autowired\Both }
+  # Decorated by an attribute of another service
+  Drupal\autowired\Attributed: '@autowired.attributed'
+  autowired.attributed: { class: Drupal\autowired\Both, deprecated: 'The "%service_id%" service is deprecated.' }
+  autowired.attribute_decorator: { class: Drupal\autowired\AttributeDecorator }
+  Drupal\autowired\Tagged: '@autowired.tagged'
+  autowired.tagged: { class: Drupal\autowired\Both, deprecated: 'The "%service_id%" service is deprecated.', tags: [autowired.decoratable] }
+  autowired.tag_decorator: { class: Drupal\autowired\TagDecorator }

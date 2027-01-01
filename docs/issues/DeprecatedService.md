@@ -35,12 +35,40 @@ services:
     arguments: ['@shop.sender'] # DeprecatedService
 ```
 
+With autowiring, the type of a constructor parameter picks the service. Psalm reports the parameter:
+
+```yaml
+services:
+  _defaults:
+    autowire: true
+  Drupal\shop\SenderInterface:
+    alias: shop.sender
+  shop.cart:
+    class: Drupal\shop\Cart
+```
+
+```php
+public function __construct(
+    // DeprecatedService: Autowiring passes the service "Drupal\shop\SenderInterface" here. The "shop.sender" service is deprecated in shop:2.0.0 and is removed from shop:3.0.0. Use shop.mailer instead.
+    private SenderInterface $sender,
+) {}
+```
+
 ## How to fix
 
 The message comes from the `*.services.yml` file, and usually names the replacement. Use it, and check that it has the methods that you call:
 
 ```php
 $mailer = \Drupal::service('shop.mailer');
+```
+
+For an autowired parameter, name the replacement with `#[Autowire]`, or use the type of another service:
+
+```php
+public function __construct(
+    #[Autowire(service: 'shop.mailer')]
+    private Mailer $mailer,
+) {}
 ```
 
 ## When it is not a mistake
@@ -55,6 +83,8 @@ if (\Drupal::hasService('shop.mailer')) {
     $mailer = \Drupal::service('shop.sender');
 }
 ```
+
+For an autowired parameter, put `@psalm-suppress DeprecatedService` on the class, the constructor or a promoted parameter.
 
 `@psalm-suppress` does not work in YAML. Name the file in `psalm.xml`, or use a baseline:
 
@@ -81,4 +111,8 @@ Psalm does not report:
 - a reference in double quotes with a `\`, such as `"@Drupal\\shop\\Cart"`. Use single quotes: `'@Drupal\shop\Cart'`
 - YAML files when you run Psalm on some paths only, such as `vendor/bin/psalm src/Cart.php`
 - YAML files of test modules in `tests`, and `services.yml` in `sites`
-- a service that autowiring passes ([#73](https://github.com/psalm/psalm-plugin-drupal/issues/73))
+- a service that autowiring passes to a `#[Required]` setter, or to a class with `#[Hook]` that no `*.services.yml` file names
+- autowiring of a parameter with an attribute such as `#[Autowire]`, of a variadic one, or of one whose type is not one class
+- autowiring that is not certain, as the container can build or replace a service in another way: with keys such as `parent`, `factory` or `decorates`, with attributes such as `#[AsDecorator]`, with tags such as `http_middleware` or `backend_overridable`, or with an id such as `Drupal\shop\SenderInterface $name`
+
+Psalm does not see what PHP service providers change. It reads the `*.services.yml` files, so it can report a service that a provider replaces.

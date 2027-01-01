@@ -32,11 +32,50 @@ final class Project
         'Tests' => true,
     ];
 
+    /** With one of these keys, the types of a service's constructor do not tell what the container passes to it */
+    private const NOT_BY_TYPE = [
+        'abstract' => true,
+        'alias' => true,
+        'decorates' => true,
+        'deprecated' => true,
+        'factory' => true,
+        'factory_class' => true,
+        'factory_method' => true,
+        'factory_service' => true,
+        'parent' => true,
+        'synthetic' => true,
+    ];
+
+    /** With one of these tags, a compiler pass can remove or replace the service, or put an argument first */
+    private const TAGS_THAT_CHANGE_SERVICES = [
+        'auto_alias' => true,
+        'backend_overridable' => true,
+        'container.excluded' => true,
+        'container.remove_if_missing' => true,
+        'http_middleware' => true,
+        'session_handler_proxy' => true,
+    ];
+
     /** @var array<string, string>|null service id => class */
     private ?array $services = null;
 
     /** @var array<string, string> service id or alias => why it is deprecated */
     private array $deprecations = [];
+
+    /** @var array<string, string> the same, for those whose service autowiring can pass */
+    private array $autowiring_deprecations = [];
+
+    /** @var array<string, true> the types with an id `Foo\Bar $name`, which is for the parameters of that name */
+    private array $named_types = [];
+
+    /** @var array<string, array<string, true>> id => the ids of its chain of aliases, as keys */
+    private array $alias_chains = [];
+
+    /** @var array<array-key, array<string, true>> id => the names of its tags, as keys */
+    private array $tags = [];
+
+    /** @var list<array{string, array<array-key, mixed>}> class and arguments of each autowired service */
+    private array $autowired = [];
 
     /** @var array<string, array<array-key, mixed>>|null routing file => its content */
     private ?array $routing = null;
@@ -171,13 +210,22 @@ final class Project
         }
 
         $definitions = [];
+        $autowire = [];
         foreach ($this->getServiceFiles() as $file) {
-            $services = self::getArray(self::readYaml($file), 'services');
-            if ($services !== null) {
-                $definitions = \array_replace($definitions, $services);
+            $services = self::getArray(self::readYaml($file), 'services') ?? [];
+            $definitions = \array_replace($definitions, $services);
+            // `_defaults` is about the services of its file only
+            $defaults = self::getArray($services, '_defaults') ?? [];
+            foreach (\array_keys($services) as $id) {
+                $definition = self::getArray($services, (string) $id) ?? [];
+                $autowire[$id] = ($definition['autowire'] ?? $defaults['autowire'] ?? false) === true;
+                $this->tags[$id] = self::getTagNames($definition) + self::getTagNames($defaults);
             }
         }
 
+        // A decorated id becomes an alias of its decorator, so that no chain of aliases reaches what is behind it
+        $decorated = \array_flip(\array_filter(\array_column($definitions, 'decorates'), \is_string(...)));
+        $undecorated = \array_diff_key($definitions, $decorated);
         $classes = [];
         foreach (\array_keys($definitions) as $id) {
             $id = (string) $id;
@@ -187,12 +235,42 @@ final class Project
             }
 
             // The container knows an alias and the service at the end of its chain, not the aliases in between
-            $target = self::resolveAlias($definitions, $id);
+            $target = self::resolveAlias($definitions, $id, $chain);
             $deprecation = $target === null
                 ? null
                 : self::getDeprecation($definitions, $id) ?? self::getDeprecation($definitions, $target);
             if ($deprecation !== null) {
                 $this->deprecations[$id] = $deprecation;
+                $end = self::resolveAlias($undecorated, $id);
+                // AutowirePass does not pass a service that is missing or abstract. Behind a decorated id it passes
+                // the decorator, and only the deprecation of the alias itself is left.
+                $passed = match (true) {
+                    $end === null || !\array_key_exists($end, $definitions),
+                    \array_intersect_key($this->tags[$end] ?? [], self::TAGS_THAT_CHANGE_SERVICES) !== [] => null,
+                    isset($decorated[$end]) => $end === $id ? null : self::getDeprecation($definitions, $id),
+                    (self::getArray($definitions, $end)['abstract'] ?? false) === true => null,
+                    default => $deprecation,
+                };
+                if ($passed !== null) {
+                    $this->autowiring_deprecations[$id] = $passed;
+                    $this->alias_chains[$id] = $chain;
+                }
+            }
+
+            $named = \strstr($id, ' $', true);
+            if ($named !== false) {
+                $this->named_types[$named] = true;
+            }
+
+            $definition = self::getArray($definitions, $id) ?? [];
+            $arguments = self::getArray($definition, 'arguments') ?? [];
+            if ($autowire[$id] && $class !== null && !\is_string($definitions[$id])
+                && \array_intersect_key($definition, self::NOT_BY_TYPE) === []
+                && \array_intersect_key($this->tags[$id] ?? [], self::TAGS_THAT_CHANGE_SERVICES) === []
+                // A placeholder in a key can stand for the position or the name of any parameter
+                && !\str_contains(\implode(\array_keys($arguments)), '%')
+            ) {
+                $this->autowired[] = [$class, $arguments];
             }
         }
 
@@ -207,6 +285,57 @@ final class Project
         $this->getServices();
 
         return $this->deprecations[$id] ?? null;
+    }
+
+    /**
+     * Why the service that autowiring passes for a type is deprecated, null if it is not or if that is not certain
+     *
+     * @param array<array-key, mixed> $decorated the ids that attributes decorate, as keys
+     */
+    public function getAutowiringDeprecation(string $type, array $decorated): ?string
+    {
+        $this->getServices();
+
+        return isset($this->named_types[$type])
+            || \array_intersect_key($this->alias_chains[$type] ?? [], $decorated) !== []
+                ? null
+                : $this->autowiring_deprecations[$type] ?? null;
+    }
+
+    /**
+     * @return array<array-key, array<string, true>> the services with a tag, ids as keys
+     */
+    public function getTaggedServices(string $tag): array
+    {
+        $this->getServices();
+
+        return \array_filter($this->tags, static fn(array $tags): bool => isset($tags[$tag]));
+    }
+
+    /**
+     * The services whose constructor gets what the types of its parameters name, except for their `arguments`
+     *
+     * @return list<array{string, array<array-key, mixed>}> class and arguments
+     */
+    public function getAutowiredServices(): array
+    {
+        $this->getServices();
+
+        return $this->autowired;
+    }
+
+    /**
+     * @param array<array-key, mixed> $definition a service or `_defaults`
+     * @return array<string, true> the names of its tags, as keys
+     */
+    private static function getTagNames(array $definition): array
+    {
+        $names = \array_map(
+            static fn(mixed $tag): mixed => \is_array($tag) ? $tag['name'] ?? null : $tag,
+            self::getArray($definition, 'tags') ?? [],
+        );
+
+        return \array_fill_keys(\array_filter($names, \is_string(...)), true);
     }
 
     /**
@@ -600,10 +729,12 @@ final class Project
 
     /**
      * @param array<array-key, mixed> $definitions
+     * @param array<string, true>|null $seen
+     * @param-out array<string, true> $seen the ids of the chain, as keys
      * @return string|null the service at the end of the chain of aliases, the id itself if it is no alias, null for a
      *     cycle, which the container does not build
      */
-    private static function resolveAlias(array $definitions, string $id): ?string
+    private static function resolveAlias(array $definitions, string $id, ?array &$seen = null): ?string
     {
         $seen = [];
         while (!isset($seen[$id])) {

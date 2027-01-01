@@ -51,12 +51,14 @@
       "@docs",
       "@analyze",
       "@test",
-      "@partial"
+      "@partial",
+      "@option"
     ],
     "cs": "php-cs-fixer fix --no-interaction --ansi --quiet",
     "cs:check": "php-cs-fixer fix --no-interaction --ansi --verbose --dry-run",
     "deps": "composer-dependency-analyser",
     "docs": "@php bin/ci/issue-docs-check.php",
+    "option": "bin/ci/stored-content-option-check.sh",
     "partial": "bin/ci/partial-run-check.sh",
     "test": "psalm-tester run"
   },
@@ -67,6 +69,7 @@
     "cs:check": "Check the code style of the plugin without changing files.",
     "deps": "Check that src/ uses only the packages in require.",
     "docs": "Check that each issue of the plugin has a page and a row in docs/issues/index.md.",
+    "option": "Check that Psalm refuses an unknown value of the option storedContentIsInput.",
     "partial": "Check that a run of Psalm on some paths reports nothing in YAML files.",
     "test": "Run the fixtures in tests/psalm against the plugin."
   }

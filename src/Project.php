@@ -77,8 +77,8 @@ final class Project
     /** @var list<array{string, array<array-key, mixed>}> class and arguments of each autowired service */
     private array $autowired = [];
 
-    /** @var array<string, list<array<array-key, mixed>|null>> class in lower case => see getArgumentsOfClass() */
-    private array $arguments_of_classes = [];
+    /** @var list<string> see getClassesWithUncertainArguments() */
+    private array $uncertain_classes = [];
 
     /** @var array<string, array<array-key, mixed>>|null routing file => its content */
     private ?array $routing = null;
@@ -272,10 +272,15 @@ final class Project
             }
 
             $arguments = self::getArray($definition, 'arguments') ?? [];
-            $this->arguments_of_classes[\strtolower($class)][] = isset($definition['deprecated']) ? null : $arguments;
-            if ($autowire[$id]
+            $changed = \array_intersect_key($this->tags[$id] ?? [], self::TAGS_THAT_CHANGE_SERVICES) !== [];
+            if ($changed || $arguments !== [] || isset($definition['parent']) || isset($definition['deprecated'])) {
+                $this->uncertain_classes[] = $class;
+            }
+
+            if ($autowire[$id] && !$changed
                 && \array_intersect_key($definition, self::NOT_BY_TYPE) === []
-                && \array_intersect_key($this->tags[$id] ?? [], self::TAGS_THAT_CHANGE_SERVICES) === []
+                // A placeholder in a key can stand for the position or the name of any parameter
+                && !\str_contains(\implode(\array_keys($arguments)), '%')
             ) {
                 $this->autowired[] = [$class, $arguments];
             }
@@ -332,13 +337,16 @@ final class Project
     }
 
     /**
-     * @return list<array<array-key, mixed>|null> the `arguments` of each service of a class, null for a deprecated one
+     * The classes of the services for which the YAML does not tell what their constructor gets, as it has `arguments`
+     * or `parent`, or a tag with which a compiler pass changes them. A deprecated service can use deprecated ones.
+     *
+     * @return list<string>
      */
-    public function getArgumentsOfClass(string $class): array
+    public function getClassesWithUncertainArguments(): array
     {
         $this->getServices();
 
-        return $this->arguments_of_classes[\strtolower($class)] ?? [];
+        return $this->uncertain_classes;
     }
 
     /**

@@ -78,7 +78,9 @@ final class ServiceReferences implements AfterCodebasePopulatedInterface
             foreach ($method->params as $position => $parameter) {
                 $type = self::getAutowiredType($parameter);
                 // What `arguments` pass is reported in the YAML file
-                if ($type !== null && !self::isPassed($arguments, $position, $parameter->name, $type)) {
+                if ($type !== null
+                    && \array_intersect_key($arguments, [$position => 0, '$' . $parameter->name => 0, $type => 0]) === []
+                ) {
                     $deprecation = $project->getAutowiringDeprecation($type, $decorated);
                     $location = $parameter->signature_type_location;
                     if ($deprecation !== null && $location !== null) {
@@ -95,13 +97,23 @@ final class ServiceReferences implements AfterCodebasePopulatedInterface
      */
     private static function reportNamedServices(Project $project, Codebase $codebase): void
     {
-        foreach ($codebase->classlike_storage_provider->getAll() as $storage) {
+        $classes = $codebase->classlike_storage_provider;
+        // The classes with the code of their constructors, which can be a parent or a trait
+        $silent = [];
+        foreach ($project->getClassesWithUncertainArguments() as $class) {
+            $id = $classes->has($class) ? $classes->get($class)->declaring_method_ids['__construct'] ?? null : null;
+            if ($id !== null) {
+                $silent[$classes->get($id->fq_class_name)->name] = true;
+            }
+        }
+
+        foreach ($classes->getAll() as $storage) {
             $constructor = $storage->methods['__construct'] ?? null;
-            if ($constructor === null) {
+            if ($constructor === null || isset($silent[$storage->name])) {
                 continue;
             }
 
-            foreach ($constructor->params as $position => $parameter) {
+            foreach ($constructor->params as $parameter) {
                 foreach ($parameter->attributes as $attribute) {
                     $argument = \strtolower($attribute->fq_class_name) === self::AUTOWIRE
                         ? self::getStringArgument($attribute, 'service', 1)
@@ -112,46 +124,13 @@ final class ServiceReferences implements AfterCodebasePopulatedInterface
 
                     [$id, $location] = $argument;
                     $deprecation = $project->getServiceDeprecation($id);
-                    if ($deprecation !== null
-                        && !self::replacesAttribute($project, $storage->name, $position, $parameter)
-                    ) {
+                    if ($deprecation !== null) {
                         $message = "#[Autowire] names the service \"$id\" here. $deprecation";
                         self::report($codebase, $storage, $constructor, $parameter, $location, $message);
                     }
                 }
             }
         }
-    }
-
-    /**
-     * Whether the container passes something else than what #[Autowire] names: a service of the class has `arguments`
-     * for the parameter. A deprecated service can use deprecated ones.
-     */
-    private static function replacesAttribute(
-        Project $project,
-        string $class,
-        int $position,
-        FunctionLikeParameter $parameter,
-    ): bool {
-        $type = self::getClassType($parameter);
-        foreach ($project->getArgumentsOfClass($class) as $arguments) {
-            if ($arguments === null || self::isPassed($arguments, $position, $parameter->name, $type)) {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    /**
-     * Whether `arguments` pass a parameter. A placeholder in a key can stand for any position or name.
-     *
-     * @param array<array-key, mixed> $arguments
-     */
-    private static function isPassed(array $arguments, int $position, string $name, ?string $type): bool
-    {
-        return \array_intersect_key($arguments, [$position => 0, '$' . $name => 0, $type ?? '' => 0]) !== []
-            || \str_contains(\implode(\array_keys($arguments)), '%');
     }
 
     /**
@@ -236,14 +215,10 @@ final class ServiceReferences implements AfterCodebasePopulatedInterface
     private static function getAutowiredType(FunctionLikeParameter $parameter): ?string
     {
         // An attribute such as #[Autowire] or #[Target] can choose another service
-        return $parameter->attributes !== [] || $parameter->is_variadic ? null : self::getClassType($parameter);
-    }
+        if ($parameter->attributes !== [] || $parameter->is_variadic) {
+            return null;
+        }
 
-    /**
-     * The one class of the native type of a parameter, also if it is nullable
-     */
-    private static function getClassType(FunctionLikeParameter $parameter): ?string
-    {
         // Symfony passes the service to a nullable or optional parameter too
         $types = \array_filter(
             $parameter->signature_type?->getAtomicTypes() ?? [],

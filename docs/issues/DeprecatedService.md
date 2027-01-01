@@ -116,6 +116,7 @@ Psalm does not report:
 - a service that autowiring passes to a `#[Required]` setter, or to a class with `#[Hook]` that no `*.services.yml` file names
 - autowiring of a parameter with an attribute, of a variadic one, or of one whose type is not one class
 - `#[Autowire]` with `value`, `param`, `env` or `expression`, and on a parameter of another method
-- autowiring that is not certain, as the container can build or replace a service in another way: with keys such as `parent`, `factory` or `decorates`, with attributes such as `#[AsDecorator]`, with tags such as `http_middleware` or `backend_overridable`, or with an id such as `Drupal\shop\SenderInterface $name`
+- autowiring by type that is not certain, as the container can build or replace a service in another way: with keys such as `parent`, `factory` or `decorates`, with attributes such as `#[AsDecorator]`, with tags such as `http_middleware` or `backend_overridable`, or with an id such as `Drupal\shop\SenderInterface $name`
+- `#[Autowire(service: ...)]` of a class whose service has `arguments` or `parent`, is deprecated, or has such a tag
 
 Psalm does not see what PHP service providers change. It reads the `*.services.yml` files, so it can report a service that a provider replaces.

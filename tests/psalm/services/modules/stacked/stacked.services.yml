@@ -2,3 +2,4 @@ services:
   # These `_defaults` are of this file only. The middleware pass puts the inner kernel before the `arguments`.
   _defaults: { autowire: true, tags: [http_middleware] }
   stacked.middleware: { class: Drupal\autowired\Middleware, arguments: ['@autowired.new'] }
+  stacked.named: { class: Drupal\autowired\StackedNamed, arguments: ['@autowired.new'] }

@@ -129,7 +129,7 @@ final class ByAttribute
     public function __construct(
         #[Autowire(service: 'autowired.old')] public Old $byName, // error: DeprecatedService "#[Autowire] names the service "autowired.old" here. The "autowired.old" service is deprecated."
         #[Autowire(null, 'autowired.old')] public Old $byPosition, // error: DeprecatedService
-        #[Autowire(service: 'Drupal\autowired\Old')] public Old $alias, // error: DeprecatedService "#[Autowire] names the service "Drupal\autowired\Old" here. The "autowired.old" service is deprecated."
+        #[Autowire(service: Old::class)] public Old $alias, // error: DeprecatedService "#[Autowire] names the service "Drupal\autowired\Old" here. The "autowired.old" service is deprecated."
         #[Autowire(service: 'autowired.new')] public Old $ordinary,
         #[Autowire(service: 'autowired.unknown')] public Old $unknown,
         #[Autowire(param: 'autowired.old')] public string $parameter,
@@ -147,9 +147,23 @@ final class UsesTrait
 {
     use NamedInTrait;
 }
-final class Passed
+// The only service of the class that uses the trait passes a replacement
+trait ReplacedInTrait
 {
     public function __construct(#[Autowire(service: 'autowired.old')] public Old $old) {}
+}
+final class UsesReplaced
+{
+    use ReplacedInTrait;
+}
+// `arguments` of a parent or of a middleware do not land where they are written
+final class ChildNamed
+{
+    public function __construct(#[Autowire(service: 'autowired.old')] public Old $old) {}
+}
+final class StackedNamed
+{
+    public function __construct(public object $kernel, #[Autowire(service: 'autowired.old')] public Old $old) {}
 }
 final class DeprecatedNamed
 {

@@ -42,6 +42,7 @@ final class Plugin implements
         Hooks\RenderArraySinks::class,
         Hooks\PlaceholderTaints::class,
         Hooks\CallbackReferences::class,
+        Hooks\RequiredParameters::class,
         Hooks\UsedByDrupal::class,
         Hooks\EntityHandlerTypes::class,
         Hooks\EntityFieldTypes::class,

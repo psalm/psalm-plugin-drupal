@@ -6,7 +6,7 @@ namespace Psalm\DrupalPlugin\Hooks;
 
 use Psalm\Codebase;
 use Psalm\DrupalPlugin\Project;
-use Psalm\Internal\MethodIdentifier;
+use Psalm\Internal\Analyzer\ClassLikeAnalyzer;
 use Psalm\Plugin\EventHandler\AfterCodebasePopulatedInterface;
 use Psalm\Plugin\EventHandler\Event\AfterCodebasePopulatedEvent;
 use Psalm\Storage\AttributeStorage;
@@ -105,6 +105,68 @@ final class UsedByDrupal implements AfterCodebasePopulatedInterface
         }
     }
 
+    /**
+     * The methods of a class that are hooks, by a #[Hook] on the class or on the method
+     *
+     * @return list<string> an empty string for the __invoke() of a #[Hook] on a class that names no method
+     */
+    public static function getHookMethods(Codebase $codebase, ClassLikeStorage $storage): array
+    {
+        $methods = [];
+        foreach ($storage->attributes as $attribute) {
+            if (self::isInstanceOf($codebase, \strtolower($attribute->fq_class_name), self::HOOK)) {
+                $method = self::getHookMethod($codebase, $attribute, '');
+                if ($method !== null) {
+                    $methods[] = $method;
+                }
+            }
+        }
+
+        // With the methods of traits and parents, which core also finds on the class
+        foreach ($storage->declaring_method_ids as $name => $method_id) {
+            $declaring_storage = $codebase->classlike_storage_provider->get($method_id->fq_class_name);
+            foreach ($declaring_storage->methods[$method_id->method_name]->attributes ?? [] as $attribute) {
+                if (self::isInstanceOf($codebase, \strtolower($attribute->fq_class_name), self::HOOK)) {
+                    $method = self::getHookMethod($codebase, $attribute, $name);
+                    // Core reads the attributes of public methods only, so another method cannot come from the rest
+                    if ($method !== null
+                        && (\strtolower($method) === $name || self::isPublic($codebase, $storage, $name))
+                    ) {
+                        $methods[] = $method;
+                    }
+                }
+            }
+        }
+
+        return $methods;
+    }
+
+    /**
+     * Whether the method that a class has under a name is public in that class
+     *
+     * @param string $name lowercase
+     */
+    public static function isPublic(Codebase $codebase, ClassLikeStorage $storage, string $name): bool
+    {
+        $method_id = $storage->declaring_method_ids[$name] ?? null;
+        $appearing_id = $storage->appearing_method_ids[$name] ?? null;
+        if ($method_id === null || $appearing_id === null) {
+            return false;
+        }
+
+        $method = $codebase->classlike_storage_provider->get($method_id->fq_class_name)
+            ->methods[$method_id->method_name] ?? null;
+        if ($method === null) {
+            return false;
+        }
+
+        // A trait adaptation changes the visibility in the class that uses the trait, which can be a parent
+        $appearing_storage = $codebase->classlike_storage_provider->get($appearing_id->fq_class_name);
+        $visibility = $appearing_storage->trait_visibility_map[$appearing_id->method_name] ?? $method->visibility;
+
+        return $visibility === ClassLikeAnalyzer::VISIBILITY_PUBLIC;
+    }
+
     private static function referenceClass(Codebase $codebase, ClassLikeStorage $storage, string $file): void
     {
         $namespace = \explode('\\', $storage->name);
@@ -133,12 +195,13 @@ final class UsedByDrupal implements AfterCodebasePopulatedInterface
                     && self::isRoute($codebase, $attribute))
             ) {
                 self::referenceCreation($codebase, $storage->name, $info);
-            } elseif (self::isInstanceOf($codebase, $attribute_name, self::HOOK)) {
-                // Without a method it is __invoke(), which Psalm does not report
-                $method = self::getHookMethod($codebase, $attribute);
-                if ($method !== null) {
-                    $codebase->methodExists($storage->name . '::' . $method, source_file_path: $info);
-                }
+            }
+        }
+
+        foreach (self::getHookMethods($codebase, $storage) as $method) {
+            // Not the implicit __invoke(): core discovers such a class only in the Hook namespace, see DISCOVERED
+            if ($method !== '') {
+                $codebase->methodExists($storage->name . '::' . $method, source_file_path: $info);
             }
         }
 
@@ -155,19 +218,14 @@ final class UsedByDrupal implements AfterCodebasePopulatedInterface
             }
 
             // Not addReferenceToFunctionLike(): Drush also reads what a command returns
-            if ($has_commands && self::isDrushMethod($codebase, $storage->appearing_method_ids[$name], $method)) {
+            if ($has_commands && self::isPublic($codebase, $storage, $name) && self::isDrushMethod($codebase, $method)) {
                 $codebase->methodExists($storage->name . '::' . $name, source_file_path: $info);
             }
 
-            foreach ($method->attributes as $attribute) {
-                $attribute_name = \strtolower($attribute->fq_class_name);
-                // Core does not read the methods of a form
-                $is_route = $kind === 'Controller' && self::isRoute($codebase, $attribute);
-                if ($is_route) {
+            // Core does not read the methods of a form
+            foreach ($kind === 'Controller' ? $method->attributes : [] as $attribute) {
+                if (self::isRoute($codebase, $attribute)) {
                     self::referenceCreation($codebase, $storage->name, $info);
-                }
-
-                if ($is_route || self::isInstanceOf($codebase, $attribute_name, self::HOOK)) {
                     $codebase->methodExists($storage->name . '::' . $name, source_file_path: $info);
                 }
             }
@@ -244,13 +302,10 @@ final class UsedByDrupal implements AfterCodebasePopulatedInterface
         return \array_fill_keys($matches[1], true);
     }
 
-    /** Whether Drush runs the method as a command or around one */
-    private static function isDrushMethod(Codebase $codebase, MethodIdentifier $appearing, MethodStorage $method): bool
+    /** Whether Drush runs the method, if it is public, as a command or around one */
+    private static function isDrushMethod(Codebase $codebase, MethodStorage $method): bool
     {
-        // `use T { report as public; }`, also in a parent, leaves the method with the visibility of the trait
-        $visibility = $codebase->classlike_storage_provider->get($appearing->fq_class_name)
-            ->trait_visibility_map[$appearing->method_name] ?? $method->visibility;
-        if ($visibility !== 1 || $method->is_static) {
+        if ($method->is_static) {
             return false;
         }
 
@@ -290,18 +345,22 @@ final class UsedByDrupal implements AfterCodebasePopulatedInterface
                 && isset($codebase->classlike_storage_provider->get($attribute_name)->parent_classes[$class]));
     }
 
-    /** The method that a #[Hook] on a class names */
-    private static function getHookMethod(Codebase $codebase, AttributeStorage $attribute): ?string
+    /** The method that a #[Hook] names, $default without one, null if Psalm does not know the name */
+    private static function getHookMethod(Codebase $codebase, AttributeStorage $attribute, string $default): ?string
     {
         foreach ($attribute->args as $position => $argument) {
             if (($argument->name ?? ($position === 1 ? 'method' : null)) === 'method') {
                 $type = $codebase->getAttributeArgType($argument);
+                if (!$type->isSingleStringLiteral()) {
+                    return null;
+                }
 
-                return $type->isSingleStringLiteral() ? $type->getSingleStringLiteral()->value : null;
+                // Core also takes an empty name for none
+                return $type->getSingleStringLiteral()->value ?: $default;
             }
         }
 
-        return null;
+        return $default;
     }
 
     /**

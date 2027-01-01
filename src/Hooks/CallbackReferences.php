@@ -5,13 +5,17 @@ declare(strict_types=1);
 namespace Psalm\DrupalPlugin\Hooks;
 
 use PhpParser\Node\Expr\Array_;
+use PhpParser\Node\Scalar\Int_;
 use PhpParser\Node\Scalar\String_;
 use Psalm\CodeLocation;
 use Psalm\Plugin\EventHandler\AfterExpressionAnalysisInterface;
 use Psalm\Plugin\EventHandler\Event\AfterExpressionAnalysisEvent;
 use Psalm\Type\Atomic\TClassString;
+use Psalm\Type\Atomic\TDependentGetClass;
 use Psalm\Type\Atomic\TLiteralClassString;
+use Psalm\Type\Atomic\TLiteralString;
 use Psalm\Type\Atomic\TNamedObject;
+use Psalm\Type\Union;
 
 /**
  * Forms and render arrays name methods that Drupal calls later: `'#submit' => ['::save']`, a method of the form, and
@@ -32,7 +36,7 @@ final class CallbackReferences implements AfterExpressionAnalysisInterface
 
             $self = $event->getContext()->self;
             if ($self !== null && \preg_match('/^::\w+$/D', $expr->value) === 1) {
-                self::reference($event, $self, \substr($expr->value, 2));
+                self::referenceCallback($event, $self, \substr($expr->value, 2));
             }
 
             return null;
@@ -46,19 +50,43 @@ final class CallbackReferences implements AfterExpressionAnalysisInterface
             return null;
         }
 
+        // PHP can only call `[$object, 'method']` with the keys 0 and 1. A constant can be 1.
+        $key = $expr->items[1]->key;
+        if (($key instanceof String_ || $key instanceof Int_) && (string) $key->value !== '1') {
+            return null;
+        }
+
         $type = $event->getStatementsSource()->getNodeTypeProvider()->getType($expr->items[0]->value);
-        foreach ($type?->getAtomicTypes() ?? [] as $atomic) {
-            $class = match (true) {
-                $atomic instanceof TNamedObject, $atomic instanceof TLiteralClassString => $atomic->value,
-                $atomic instanceof TClassString => $atomic->as_type?->value,
-                default => null,
-            };
-            if ($class !== null) {
-                self::reference($event, $class, $expr->items[1]->value->value);
-            }
+        if ($type !== null) {
+            self::referenceCallbacks($event, $type, $expr->items[1]->value->value);
         }
 
         return null;
+    }
+
+    /** `[$object, 'method']`, on each class that the type of the object can be */
+    private static function referenceCallbacks(AfterExpressionAnalysisEvent $event, Union $type, string $method): void
+    {
+        foreach ($type->getAtomicTypes() as $atomic) {
+            // get_class($this)
+            if ($atomic instanceof TDependentGetClass) {
+                self::referenceCallbacks($event, $atomic->as_type, $method);
+
+                continue;
+            }
+
+            $class = match (true) {
+                $atomic instanceof TNamedObject, $atomic instanceof TLiteralClassString => $atomic->value,
+                $atomic instanceof TClassString => $atomic->as_type?->value,
+                // Another string is not surely the name of a class
+                $atomic instanceof TLiteralString && \preg_match('/^\\\\?Drupal\\\\/', $atomic->value) === 1
+                    => \ltrim($atomic->value, '\\'),
+                default => null,
+            };
+            if ($class !== null) {
+                self::referenceCallback($event, $class, $method);
+            }
+        }
     }
 
     /**
@@ -75,6 +103,18 @@ final class CallbackReferences implements AfterExpressionAnalysisInterface
         $codebase->addReferenceToClass(\strtolower($class), $location, $event->getContext());
         self::reference($event, $class, '__construct');
         self::reference($event, $class, 'create');
+    }
+
+    /** A method that Drupal calls with the arguments that it decides */
+    private static function referenceCallback(
+        AfterExpressionAnalysisEvent $event,
+        string $class,
+        string $method,
+    ): void {
+        self::reference($event, $class, $method);
+        $file = $event->getStatementsSource()->getFilePath();
+        $referencing = $event->getContext()->calling_method_id ?? $file;
+        RequiredParameters::record($event->getCodebase(), $class, $method, $referencing, $file);
     }
 
     private static function reference(AfterExpressionAnalysisEvent $event, string $class, string $method): void

@@ -25,7 +25,7 @@ A form configures the site if it extends `ConfigFormBase`, belongs to a plugin o
 | `Response` with another type or without one | `JsonResponse`, and a `Response` whose constructor gets an attachment or the type `text/plain`, `text/csv`, `text/css`, `application/json` or `application/pdf` |
 | `#pre_render`, `#lazy_builder` and other callbacks in a render array | |
 | `TrustedRedirectResponse`, also through `Url::fromUri()` and `assemble()` (not for `base:` URIs) | `RedirectResponse` that a controller returns: Drupal keeps it on the site |
-| `RedirectResponse` that the code sends itself with `send()`, and a `SecuredRedirectResponse` whose `isSafe()` only returns `true` | the same, if the code checks the URL in a condition |
+| `RedirectResponse` that the code sends itself with `send()` or `sendHeaders()`, and a `SecuredRedirectResponse` whose `isSafe()` only returns `true` | the same, if the code checks the URL in a condition |
 | `FileSystemInterface::delete()`, `deleteRecursive()`, `unlink()` | |
 | names, and URLs in `href`, `xlink:href`, `src`, `action` and `formaction`, set on an `Attribute` with `[]` or `setAttribute()` | its other values: core escapes them |
 

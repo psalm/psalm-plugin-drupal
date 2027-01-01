@@ -12,6 +12,7 @@ use PhpParser\Node\Expr\Array_;
 use PhpParser\Node\Expr\ArrayDimFetch;
 use PhpParser\Node\Expr\Assign;
 use PhpParser\Node\Expr\ClassConstFetch;
+use PhpParser\Node\Expr\ConstFetch;
 use PhpParser\Node\Expr\MethodCall;
 use PhpParser\Node\Expr\StaticCall;
 use PhpParser\Node\Identifier;
@@ -32,6 +33,9 @@ final class DefinitionFile
 {
     /** A part of an annotation in braces or parentheses, with the parts in it. Those in a string do not count. */
     private const BLOCK = '([{(](?:"[^"]*"|[^{}()"]++|(?-1))*+[})])';
+
+    /** The constraints that allow no free text */
+    private const RESTRICTIONS = ['AllowedValues', 'UserName'];
 
     private function __construct(
         private readonly Class_ $class,
@@ -177,6 +181,7 @@ final class DefinitionFile
     {
         $target = null;
         $has_class = false;
+        $restricted = [];
         while ($expr instanceof MethodCall) {
             $name = $expr->name instanceof Identifier ? $expr->name->name : '';
             $arguments = $expr->isFirstClassCallable() ? [] : $expr->getArgs();
@@ -185,6 +190,7 @@ final class DefinitionFile
             }
 
             $has_class = $has_class || $name === 'setClass';
+            $restricted = [...$restricted, ...self::getRestricted($name, $arguments)];
             $expr = $expr->var;
         }
 
@@ -200,7 +206,48 @@ final class DefinitionFile
 
         $type = self::getString($expr->getArgs()[0]->value ?? null);
 
-        return $type === null ? null : new Definition($type, $target, $has_class);
+        return $type === null ? null : new Definition($type, $target, $has_class, $restricted);
+    }
+
+    /**
+     * The properties of which a method that changes a definition says that they hold no free text
+     *
+     * @param array<Node\Arg> $arguments
+     * @return list<string>
+     */
+    private static function getRestricted(string $method, array $arguments): array
+    {
+        $first = $arguments[0]->value ?? null;
+        $second = $arguments[1]->value ?? null;
+        $name = self::getString($first);
+        $is_property = $method === 'addPropertyConstraints' || $method === 'setPropertyConstraints';
+        $constraints = match (true) {
+            $is_property => self::getKeys($second),
+            $method === 'addConstraint' => [$name],
+            $method === 'setConstraints' => self::getKeys($first),
+            default => [],
+        };
+
+        // Core sets `is_ascii` for machine names and MIME types
+        $is_ascii = $method === 'setSetting'
+            && $name === 'is_ascii'
+            && $second instanceof ConstFetch
+            && $second->name->toLowerString() === 'true';
+        if (!$is_ascii && \array_intersect($constraints, self::RESTRICTIONS) === []) {
+            return [];
+        }
+
+        return $is_property ? [$name ?? ''] : Definition::MAIN_PROPERTIES;
+    }
+
+    /**
+     * @return list<string|null>
+     */
+    private static function getKeys(?Expr $array): array
+    {
+        return $array instanceof Array_
+            ? \array_map(static fn(ArrayItem $item): ?string => self::getString($item->key), \array_values($array->items))
+            : [];
     }
 
     private function getArguments(string $definition): ?Array_

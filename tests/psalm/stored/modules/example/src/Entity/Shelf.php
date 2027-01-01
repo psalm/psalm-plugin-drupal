@@ -1,0 +1,31 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Drupal\example\Entity;
+
+use Drupal\Core\Entity\Attribute\ContentEntityType;
+use Drupal\Core\Entity\ContentEntityBase;
+use Drupal\Core\Entity\EntityTypeInterface;
+use Drupal\Core\Field\BaseFieldDefinition;
+use Drupal\Core\StringTranslation\TranslatableMarkup;
+
+#[ContentEntityType(id: 'example_shelf', label: new TranslatableMarkup('Shelf'), entity_keys: ['id' => 'id', 'bundle' => 'shop'])]
+abstract class Shelf extends ContentEntityBase
+{
+    #[\Override]
+    public static function baseFieldDefinitions(EntityTypeInterface $entity_type): array
+    {
+        $fields = parent::baseFieldDefinitions($entity_type);
+        $fields['color'] = BaseFieldDefinition::create('string')
+            ->addConstraint('AllowedValues', ['choices' => ['red', 'blue']]);
+        $fields['title'] = BaseFieldDefinition::create('string')
+            ->setSetting('is_ascii', false)
+            ->addConstraint('UniqueField')
+            ->addPropertyConstraints('value', ['Length' => ['max' => 32]]);
+        $fields['shop'] = BaseFieldDefinition::create('link')
+            ->addPropertyConstraints('title', ['AllowedValues' => ['choices' => ['North', 'South']]]);
+
+        return $fields;
+    }
+}

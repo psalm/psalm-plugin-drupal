@@ -1,0 +1,34 @@
+<?xml version="1.0"?>
+<psalm
+    errorLevel="1"
+    findUnusedCode="false"
+    findUnusedPsalmSuppress="true"
+    ensureOverrideAttribute="false"
+    loadLibraryPlugins="false"
+    xmlns="https://getpsalm.org/schema/config"
+>
+    <plugins>
+        <pluginClass class="Psalm\DrupalPlugin\Plugin">
+            <storedContentIsInput>true</storedContentIsInput>
+        </pluginClass>
+    </plugins>
+    <projectFiles>
+        <directory name="fixtures"/>
+        <directory name="modules"/>
+        <ignoreFiles>
+            <directory name="../../../vendor"/>
+        </ignoreFiles>
+    </projectFiles>
+    <issueHandlers>
+        <PluginIssue name="TaintedStoredHtml">
+            <errorLevel type="info">
+                <file name="fixtures/StoredIsInfo.php"/>
+            </errorLevel>
+        </PluginIssue>
+        <TaintedHtml>
+            <errorLevel type="info">
+                <file name="fixtures/RequestIsInfo.php"/>
+            </errorLevel>
+        </TaintedHtml>
+    </issueHandlers>
+</psalm>

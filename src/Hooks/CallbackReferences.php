@@ -22,6 +22,7 @@ use PhpParser\NodeFinder;
 use Psalm\Codebase;
 use Psalm\CodeLocation;
 use Psalm\DrupalPlugin\Project;
+use Psalm\Exception\CircularReferenceException;
 use Psalm\Plugin\EventHandler\AfterExpressionAnalysisInterface;
 use Psalm\Plugin\EventHandler\BeforeStatementAnalysisInterface;
 use Psalm\Plugin\EventHandler\Event\AfterExpressionAnalysisEvent;
@@ -45,7 +46,7 @@ final class CallbackReferences implements AfterExpressionAnalysisInterface, Befo
 
     private static ?Project $project = null;
 
-    /** @var array<string, array{string, string|null}> variable => the function that set it, the service it defines */
+    /** @var array<string, array{string, string}> variable => the function that set it, the service it defines */
     private static array $definitions = [];
 
     public static function configure(Project $project): void
@@ -76,7 +77,8 @@ final class CallbackReferences implements AfterExpressionAnalysisInterface, Befo
             }
 
             if (\preg_match('/^([\w.\\\\-]+):(\w+)$/D', $expr->value, $matches) === 1) {
-                self::referenceName($event, $matches[1], $matches[2]);
+                $class = \preg_match(self::CLASS_NAME, $matches[1], $parts) === 1 ? $parts[1] : null;
+                self::referenceDefinition($event, $matches[1], $matches[2], $class);
 
                 return null;
             }
@@ -91,7 +93,10 @@ final class CallbackReferences implements AfterExpressionAnalysisInterface, Befo
 
         if ($expr instanceof Assign && $expr->var instanceof Variable && \is_string($expr->var->name)) {
             $id = self::getDefinitionId($event, $expr->expr);
-            self::$definitions[$expr->var->name] = [self::getScope($event), $id];
+            unset(self::$definitions[$expr->var->name]);
+            if ($id !== null) {
+                self::$definitions[$expr->var->name] = [self::getScope($event), $id];
+            }
 
             return null;
         }
@@ -114,35 +119,9 @@ final class CallbackReferences implements AfterExpressionAnalysisInterface, Befo
             return null;
         }
 
-        // static::NAME . ':method'
-        $constant = $expr instanceof Concat && $expr->right instanceof Scalar
-            ? self::getConstant($event, $expr->left)
-            : null;
-        if ($constant !== null && $expr instanceof Concat) {
-            $type = $event->getStatementsSource()->getNodeTypeProvider()->getType($expr->right);
-            foreach ($type?->getLiteralStrings() ?? [] as $string) {
-                if (\preg_match('/^:(\w+)$/D', $string->value, $matches) === 1) {
-                    self::referenceName($event, $constant, $matches[1]);
-                }
-            }
-
-            return null;
-        }
-
-        // static::class . ':method'
-        if ($expr instanceof Concat
-            && $expr->right instanceof String_
-            && \preg_match('/^:\w+$/D', $expr->right->value) === 1
-        ) {
-            $type = $event->getStatementsSource()->getNodeTypeProvider()->getType($expr->left);
-            if ($type !== null) {
-                $method = \substr($expr->right->value, 1);
-                // An object in a concatenation is not the name of its class
-                foreach (self::getClasses($type, objects: false) as $class) {
-                    // The container only knows an ID as it is, so a leading backslash names no service
-                    self::referenceDefinition($event, $class, $method, \ltrim($class, '\\'));
-                }
-            }
+        // static::class . ':method' or static::NAME . ':method'
+        if ($expr instanceof Concat && $expr->right instanceof Scalar) {
+            self::referenceConcatenation($event, $expr);
 
             return null;
         }
@@ -202,8 +181,42 @@ final class CallbackReferences implements AfterExpressionAnalysisInterface, Befo
         }
     }
 
-    /** The value of `static::NAME`. Psalm does not tell it, as a subclass can have another one. */
-    private static function getConstant(AfterExpressionAnalysisEvent $event, Expr $expr): ?string
+    private static function referenceConcatenation(AfterExpressionAnalysisEvent $event, Concat $expr): void
+    {
+        $types = $event->getStatementsSource()->getNodeTypeProvider();
+        $methods = [];
+        foreach ($types->getType($expr->right)?->getLiteralStrings() ?? [] as $string) {
+            if (\preg_match('/^:(\w+)$/D', $string->value, $matches) === 1) {
+                $methods[] = $matches[1];
+            }
+        }
+
+        if ($methods === []) {
+            return;
+        }
+
+        $type = $types->getType($expr->left);
+        // An object in a concatenation is not the name of its class
+        $classes = $type === null ? [] : [...self::getClasses($type, objects: false)];
+        $constant = $classes === [] ? self::getConstant($event, $expr->left) : null;
+        if ($constant !== null) {
+            $classes = [...self::getClasses($constant, objects: false)];
+        }
+
+        foreach ($methods as $method) {
+            foreach ($classes as $class) {
+                // The container only knows an ID as it is, so a leading backslash names no service
+                self::referenceDefinition($event, $class, $method, \ltrim($class, '\\'));
+            }
+
+            if ($classes === [] && $constant !== null) {
+                self::referenceDefinition($event, $constant->getSingleStringLiteral()->value, $method, null);
+            }
+        }
+    }
+
+    /** The literal string that `static::NAME` is. Psalm does not tell it, as a subclass can have another one. */
+    private static function getConstant(AfterExpressionAnalysisEvent $event, Expr $expr): ?Union
     {
         if (!$expr instanceof ClassConstFetch || !$expr->class instanceof Name || !$expr->name instanceof Identifier) {
             return null;
@@ -212,11 +225,18 @@ final class CallbackReferences implements AfterExpressionAnalysisInterface, Befo
         /** @var string|null $resolved */
         $resolved = $expr->class->getAttribute('resolvedName');
         $class = $expr->class->isSpecialClassName() ? $event->getContext()->self : $resolved;
-        $type = $class === null || $expr->class->toLowerString() === 'parent'
-            ? null
-            : $event->getCodebase()->classlikes->getClassConstantType($class, $expr->name->name, \ReflectionProperty::IS_PRIVATE);
+        if ($class === null || $expr->class->toLowerString() === 'parent') {
+            return null;
+        }
 
-        return $type?->isSingleStringLiteral() === true ? $type->getSingleStringLiteral()->value : null;
+        try {
+            $type = $event->getCodebase()->classlikes
+                ->getClassConstantType($class, $expr->name->name, \ReflectionProperty::IS_PRIVATE);
+        } catch (CircularReferenceException) {
+            return null;
+        }
+
+        return $type?->isSingleStringLiteral() === true ? $type : null;
     }
 
     /** The ID of the service whose definition an expression is. The methods of a definition return it. */
@@ -256,13 +276,6 @@ final class CallbackReferences implements AfterExpressionAnalysisInterface, Befo
         $argument = $is_call && !$call->isFirstClassCallable() ? $call->getArgs()[0]->value ?? null : null;
 
         return $argument instanceof String_ ? $argument->value : null;
-    }
-
-    /** A name as it is in the code: the ID of a service, or a class if it has a namespace of Drupal */
-    private static function referenceName(AfterExpressionAnalysisEvent $event, string $name, string $method): void
-    {
-        $class = \preg_match(self::CLASS_NAME, $name, $matches) === 1 ? $matches[1] : null;
-        self::referenceDefinition($event, $name, $method, $class);
     }
 
     /**

@@ -6,6 +6,8 @@ This page is about `psalm.xml`: what `vendor/bin/psalm --init` writes into it, a
 
 Init lists the custom modules, themes and profiles that exist, without their tests. Where there is no `custom` directory, it lists all of that kind but `contrib`. In the repository of a module, init lists its code and its submodules, without tests.
 
+Init also turns off the detection of unused code, see [how to turn it on](unused-code.md).
+
 ## Existing `psalm.xml`
 
 A project that already has a `psalm.xml` runs `vendor/bin/psalm-plugin enable psalm/plugin-drupal` instead of `--init`, see [using plugins](https://psalm.dev/docs/running_psalm/plugins/using_plugins/). It names its code in [`<projectFiles>`](https://psalm.dev/docs/running_psalm/configuration/#projectfiles) like this:

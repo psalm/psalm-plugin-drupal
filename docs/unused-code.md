@@ -1,5 +1,15 @@
 # Unused code
 
+`vendor/bin/psalm --init` turns this detection off for a Drupal site, module, theme or profile. Turn it on in `psalm.xml`:
+
+```xml
+<psalm findUnusedCode="true">
+```
+
+Keep the other attributes of `<psalm>`. This also reports unused variables and parameters.
+
+## What counts as used
+
 The plugin counts these as used when Psalm looks for unused code, see [`findUnusedCode`](https://psalm.dev/docs/running_psalm/configuration/#findunusedcode):
 
 - classes and methods that a YAML file of a module names

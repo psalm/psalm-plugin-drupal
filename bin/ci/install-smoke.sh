@@ -164,7 +164,8 @@ cp composer.json "$tmp/scaffold"
 autoload web/ ''
 vendor/bin/psalm --init --force --error-level=1
 written=$(config)
-[[ $written = 'source web
+[[ $written = 'findUnusedCode false
+source web
 ignore vendor
 plugin Psalm\DrupalPlugin\Plugin' ]] || fail "init for a named web/ wrote: $written"
 mv "$tmp/scaffold/composer.json" .
@@ -225,7 +226,8 @@ composer init --quiet --name=drupal/site
 composer config repositories.plugin "$repository"
 composer require --quiet --dev psalm/plugin-drupal
 vendor/bin/psalm --init --error-level=1
-expected='source modules/custom
+expected='findUnusedCode false
+source modules/custom
 ignore vendor
 ignore modules/custom/**/tests
 ignore themes/contrib
@@ -239,7 +241,8 @@ written=$(config)
 # composer.json names modules, and its "" path adds the guess of Psalm, which lists core
 autoload modules/ ''
 vendor/bin/psalm --init --force --error-level=1
-expected='source modules
+expected='findUnusedCode false
+source modules
 source modules/custom
 ignore vendor
 ignore themes/contrib

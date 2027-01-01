@@ -37,6 +37,9 @@ final class DefinitionFile
     /** The constraints that allow no free text */
     private const RESTRICTIONS = ['AllowedValues', 'UserName'];
 
+    /** Constraints that allow any text. Another one can also be a list of values, such as `Choice`. */
+    private const NO_RESTRICTIONS = ['Length', 'NotBlank', 'NotNull'];
+
     private function __construct(
         private readonly Class_ $class,
         public readonly string $name,
@@ -253,12 +256,13 @@ final class DefinitionFile
                 $restricted = [...$restricted, ...self::getRestrictedBy($method, $arguments)];
             }
 
-            // setPropertyConstraints() replaces what earlier calls said of the property. But if a later call cannot be
-            // read, it may say the same again, so the earlier calls still count.
+            // setPropertyConstraints() replaces what earlier calls said of the property. But if this or a later call may
+            // restrict the text in another way, the earlier calls still count.
             $constraints = ($arguments[1]->unpack ?? true) ? null : $arguments[1]->value;
-            $is_read = $constraints instanceof Array_ && !\in_array(null, self::getKeys($constraints), true);
-            if ($property !== null && ($method === 'setPropertyConstraints' || !$is_read)) {
-                $replaced[$property] ??= $is_read && $is_known;
+            $is_free = $constraints instanceof Array_
+                && \array_diff(self::getKeys($constraints), self::NO_RESTRICTIONS) === [];
+            if ($property !== null && ($method === 'setPropertyConstraints' || !$is_free)) {
+                $replaced[$property] ??= $is_free && $is_known;
             }
 
             // Without its name, it can be any property

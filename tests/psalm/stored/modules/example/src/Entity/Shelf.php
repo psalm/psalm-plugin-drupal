@@ -65,6 +65,13 @@ abstract class Shelf extends ContentEntityBase
             ->addPropertyConstraints('title', ['AllowedValues' => ['choices' => ['North', 'South']]])
             ->setPropertyConstraints('title', ['Length' => ['max' => 32]])
             ->setItemDefinition($fields['shop']->getItemDefinition());
+        $fields['replaced_by_choice'] = BaseFieldDefinition::create('link')
+            ->addPropertyConstraints('title', ['AllowedValues' => ['choices' => ['North', 'South']]])
+            ->setPropertyConstraints('title', ['Choice' => ['choices' => ['North', 'South']]]);
+        $fields['emptied'] = BaseFieldDefinition::create('link')
+            ->addPropertyConstraints('title', ['AllowedValues' => ['choices' => ['North', 'South']]])
+            ->setPropertyConstraints('title', ['Choice' => ['choices' => ['North', 'South']]])
+            ->setPropertyConstraints('title', []);
         $item = $fields['shop']->getItemDefinition();
         $fields['item_shared'] = BaseFieldDefinition::create('link')
             ->addPropertyConstraints('title', ['AllowedValues' => ['choices' => ['North', 'South']]])

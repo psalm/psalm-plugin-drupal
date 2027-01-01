@@ -63,7 +63,7 @@ function replaced_constraints(Shelf $shelf): void
     Markup::create($shelf->get('other_replaced')->title);
     Markup::create($shelf->get('other_replaced')->uri); // error: TaintedStoredHtml
     Markup::create($shelf->get('whole_field')->value);
-    // The plugin cannot read all of these new constraints, so the earlier ones still count
+    // The plugin does not know that the text is free after these, so the earlier constraints still count
     Markup::create($shelf->get('replaced_by_constant')->title);
     Markup::create($shelf->get('replaced_by_spread')->title);
     Markup::create($shelf->get('constant_last')->title);
@@ -71,6 +71,8 @@ function replaced_constraints(Shelf $shelf): void
     Markup::create($shelf->get('other_case_last')->title);
     Markup::create($shelf->get('variable_method_last')->title);
     Markup::create($shelf->get('item_replaced_last')->title);
+    Markup::create($shelf->get('replaced_by_choice')->title);
+    Markup::create($shelf->get('emptied')->title); // error: TaintedStoredHtml
     Markup::create($shelf->get('item_shared')->title);
     Markup::create($shelf->get('own_setter')->title);
     Markup::create($shelf->get('constant_first')->title); // error: TaintedStoredHtml

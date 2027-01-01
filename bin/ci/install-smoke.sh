@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Runs the shell steps of "Installation" in README.md in a fresh Drupal project, with the package as Composer would
 # ship this checkout (uncommitted changes of tracked files included). Runs Psalm on the module in tests/smoke, and checks
-# the psalm.xml that init writes, also for a site without custom code, for Drupal in the project directory and for the
-# repository of a module. On Drupal 11 it runs Psalm again on a Drush command, with Drush installed:
+# the psalm.xml that init writes, also for a site without the files of Composer's scaffold, for one without custom code,
+# for Drupal in the project directory and for the repository of a module. On Drupal 11 it runs Psalm again on a Drush
+# command, with Drush installed:
 #   bin/ci/install-smoke.sh 12
 set -euo pipefail
 
@@ -142,6 +143,14 @@ PHP
     check_report
 fi
 
+# A site where Composer's scaffold has not written index.php and the other PHP files
+mkdir "$tmp/scaffold"
+mv web/*.php "$tmp/scaffold"
+vendor/bin/psalm --init --force --error-level=1
+written=$(config)
+[ "$written" = "$expected" ] || fail "init for a site without index.php wrote: $written"
+mv "$tmp/scaffold"/*.php web
+
 # A site without custom code, which exports its configuration to an unusual place
 rm -r web/modules/custom
 mkdir -p config/common
@@ -184,6 +193,25 @@ plugin Psalm\DrupalPlugin\Plugin
 configDirectory config/common'
 written=$(config)
 [ "$written" = "$expected" ] || fail "init for Drupal in the project directory wrote: $written"
+
+# Drupal in the project directory without index.php, where Psalm alone lists core
+mkdir -p "$tmp/site/core/lib" "$tmp/site/modules/custom"
+cd "$tmp/site"
+echo '<?php' >core/lib/Drupal.php
+composer init --quiet --name=drupal/site
+composer config repositories.plugin "$repository"
+composer require --quiet --dev psalm/plugin-drupal
+vendor/bin/psalm --init --error-level=1
+expected='source modules/custom
+ignore vendor
+ignore modules/custom/**/tests
+ignore themes/contrib
+ignore themes/**/tests
+ignore profiles/contrib
+ignore profiles/**/tests
+plugin Psalm\DrupalPlugin\Plugin'
+written=$(config)
+[ "$written" = "$expected" ] || fail "init for Drupal in the project directory without index.php wrote: $written"
 
 # The repository of a module without src, where Psalm alone finds no code. Then composer.json names a part of a submodule.
 mkdir -p "$tmp/module/modules/example_ui/src" "$tmp/module/modules/example_ui/tests" "$tmp/module/example_top"

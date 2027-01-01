@@ -36,8 +36,9 @@ final class InitialConfig
         }
 
         $root = \substr(\dirname($core) . '/', \strlen($dir) + 1); // `web/`, or empty
-        if (!\is_file("$dir/{$root}index.php")) {
-            return; // no scaffolded site: core is only a dependency in vendor/
+        // Composer's scaffold writes index.php, which a site may not have run yet
+        if (!\is_dir("$dir/{$root}modules") && !\is_file("$dir/{$root}index.php")) {
+            return; // no site: core is only a dependency in vendor/
         }
 
         $guessed = [];
@@ -46,7 +47,7 @@ final class InitialConfig
             if ($path->getName() === 'ignoreFiles') {
                 continue;
             }
-            $name = self::getName($path);
+            $name = self::getName((string) $path['name']);
             if ($name === '.') {
                 return;
             }
@@ -56,8 +57,11 @@ final class InitialConfig
                 $named[] = "$name/";
             }
         }
-        // Only a guess of Psalm lists index.php, as `--init` and composer.json name directories
-        if ($root === '' && !isset($guessed['index.php'])) {
+        // Only a guess of Psalm lists index.php, as `--init` and composer.json name directories. Without an index.php,
+        // a list with core is the guess, unless composer.json names core.
+        if ($root === '' && !isset($guessed['index.php'])
+            && (!isset($guessed['core']) || \is_file("$dir/index.php") || self::isAutoloaded($dir, 'core'))
+        ) {
             $named = [...$named, ...\array_map(static fn(string $name): string => "$name/", \array_keys($guessed))];
             $guessed = [];
         }
@@ -127,7 +131,7 @@ final class InitialConfig
     {
         $named = [];
         foreach ($init->xml->projectFiles->directory ?? [] as $path) {
-            $named[] = self::getName($path) . '/';
+            $named[] = self::getName((string) $path['name']) . '/';
         }
         if (\in_array('./', $named, true)) {
             return;
@@ -163,11 +167,28 @@ final class InitialConfig
     }
 
     /**
-     * A path of `<projectFiles>` relative to the project, however composer.json or the user wrote it
+     * Whether the psr-4 or psr-0 autoload of composer.json names the directory
      */
-    private static function getName(\SimpleXMLElement $path): string
+    private static function isAutoloaded(string $dir, string $name): bool
     {
-        $name = \rtrim(\strtr((string) $path['name'], '\\', '/'), '/');
+        $file = "$dir/composer.json";
+        $composer = \is_file($file) ? (array) \json_decode((string) \file_get_contents($file), true) : [];
+        $autoload = (array) ($composer['autoload'] ?? []);
+        $paths = [$autoload['psr-4'] ?? [], $autoload['psr-0'] ?? []];
+        $found = false;
+        \array_walk_recursive($paths, static function (mixed $path) use ($name, &$found): void {
+            $found = $found || (\is_string($path) && self::getName($path) === $name);
+        });
+
+        return $found;
+    }
+
+    /**
+     * A path relative to the project, however composer.json or the user wrote it
+     */
+    private static function getName(string $path): string
+    {
+        $name = \rtrim(\strtr($path, '\\', '/'), '/');
 
         return \str_starts_with($name, './') ? \substr($name, 2) : $name;
     }

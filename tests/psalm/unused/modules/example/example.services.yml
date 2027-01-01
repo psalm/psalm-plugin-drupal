@@ -87,7 +87,7 @@ services:
     class: Drupal\example\Hook\Resource
   example.configured_optional:
     class: stdClass
-    factory: ['@?example.configurator', 'create']
+    factory: ['@?example.configurator', 'createOptional']
     configurator: ['@?example.configurator=', 'configureOptional']
   example.replaced:
     class: stdClass

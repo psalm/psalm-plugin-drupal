@@ -26,7 +26,7 @@ final class Configurator
     /** As an optional reference */
     public function configureOptional(): void {}
 
-    public function create(): \stdClass
+    public function createOptional(): \stdClass
     {
         return new \stdClass();
     }

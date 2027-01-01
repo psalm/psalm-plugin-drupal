@@ -184,9 +184,13 @@ final class CallbackReferences implements AfterExpressionAnalysisInterface, Befo
     private static function referenceConcatenation(AfterExpressionAnalysisEvent $event, Concat $expr): void
     {
         $types = $event->getStatementsSource()->getNodeTypeProvider();
+        // Psalm does not keep the value of a long string in its type
+        $suffixes = $expr->right instanceof String_
+            ? [$expr->right]
+            : $types->getType($expr->right)?->getLiteralStrings() ?? [];
         $methods = [];
-        foreach ($types->getType($expr->right)?->getLiteralStrings() ?? [] as $string) {
-            if (\preg_match('/^:(\w+)$/D', $string->value, $matches) === 1) {
+        foreach ($suffixes as $suffix) {
+            if (\preg_match('/^:(\w+)$/D', $suffix->value, $matches) === 1) {
                 $methods[] = $matches[1];
             }
         }

@@ -38,6 +38,9 @@ final class Project
     /** @var array<string, string> service id or alias => why it is deprecated */
     private array $deprecations = [];
 
+    /** @var array<string, list<string>> services file => `service:method` or `Class::method` */
+    private array $service_methods = [];
+
     /** @var array<string, array<array-key, mixed>>|null routing file => its content */
     private ?array $routing = null;
 
@@ -170,12 +173,18 @@ final class Project
             return $this->services;
         }
 
-        $definitions = [];
+        $files = [];
         foreach ($this->getServiceFiles() as $file) {
-            $services = self::getArray(self::readYaml($file), 'services');
-            if ($services !== null) {
-                $definitions = \array_replace($definitions, $services);
-            }
+            $files[$file] = self::getArray(self::readYaml($file), 'services') ?? [];
+        }
+
+        $definitions = \array_replace([], ...\array_values($files));
+        $replaced = [];
+        foreach (\array_reverse($files) as $file => $services) {
+            // The definition of a later file replaces the whole one of this file
+            $this->service_methods[$file] = self::findServiceMethods(\array_diff_key($services, $replaced), $definitions);
+            unset($services['_defaults']);
+            $replaced += $services;
         }
 
         $classes = [];
@@ -197,6 +206,103 @@ final class Project
         }
 
         return $this->services = $classes;
+    }
+
+    /**
+     * The methods that create or configure services, and those that the container or core calls on them
+     *
+     * @return array<string, list<string>> services file => `class::method` in lower case
+     */
+    public function getServiceMethods(): array
+    {
+        $this->getServices();
+
+        return \array_map($this->resolveCallbacks(...), $this->service_methods);
+    }
+
+    /**
+     * @param array<array-key, mixed> $services the definitions of one file
+     * @param array<array-key, mixed> $definitions those of all files
+     * @return list<string> `service:method` or `Class::method`
+     */
+    private static function findServiceMethods(array $services, array $definitions): array
+    {
+        $default_tags = self::getArray(self::getArray($services, '_defaults') ?? [], 'tags') ?? [];
+        // A string is an alias, and null a definition without keys
+        unset($services['_defaults']);
+        $services = \array_map(self::arrayOrEmpty(...), \array_filter($services, static fn(mixed $item): bool => !\is_string($item)));
+        $methods = [];
+        foreach ($services as $id => $definition) {
+            if (isset($definition['alias'])) {
+                continue;
+            }
+
+            $methods[] = self::getCallback($definition, 'factory');
+            $methods[] = self::getCallback($definition, 'configurator');
+            foreach (self::getCalls($definitions, $definition) as $method) {
+                $methods[] = $id . ':' . $method;
+            }
+
+            // Unlike the calls, the tags of a parent do not count. One tag can also be a plain string.
+            $access = null;
+            $tags = [...\array_values(self::getArray($definition, 'tags') ?? []), ...\array_values($default_tags)];
+            foreach (\array_map(static fn(mixed $tag): array => \is_array($tag) ? $tag : ['name' => $tag], $tags) as $tag) {
+                $name = self::getString($tag, 'name');
+                if ($name === 'service_collector') {
+                    $methods[] = $id . ':' . (self::getString($tag, 'call') ?? 'addHandler');
+                } elseif ($name === 'access_check') {
+                    $access = self::getString($tag, 'method') ?? $access ?? 'access';
+                }
+            }
+
+            $methods[] = $access === null ? null : $id . ':' . $access;
+        }
+
+        return \array_values(\array_filter($methods, \is_string(...)));
+    }
+
+    /**
+     * The method that `factory` or `configurator` names
+     *
+     * @param array<array-key, mixed> $definition
+     */
+    private static function getCallback(array $definition, string $key): ?string
+    {
+        $pair = self::getArray($definition, $key) ?? [];
+        $name = self::getString($pair, '0');
+        $method = self::getString($pair, '1');
+
+        return match (true) {
+            $name === null || $method === null => self::getString($definition, $key),
+            // `@?` is an optional reference. Drupal drops a `=` at the end.
+            \str_starts_with($name, '@') => \rtrim(\ltrim($name, '@?'), '=') . ':' . $method,
+            // Without an `@` it is a class, also if a service has its name
+            default => $name . '::' . $method,
+        };
+    }
+
+    /**
+     * The methods in `calls` of a definition and of its parents
+     *
+     * @param array<array-key, mixed> $definitions
+     * @param array<array-key, mixed>|null $definition
+     * @return list<string>
+     */
+    private static function getCalls(array $definitions, ?array $definition): array
+    {
+        $methods = [];
+        $seen = [];
+        while ($definition !== null) {
+            foreach (\array_filter(self::getArray($definition, 'calls') ?? [], \is_array(...)) as $call) {
+                $methods[] = self::getString($call, 'method') ?? self::getString($call, '0');
+            }
+
+            $parent = self::resolveAlias($definitions, self::getString($definition, 'parent') ?? '');
+            $definition = $parent === null || isset($seen[$parent]) ? null : self::getArray($definitions, $parent);
+            $seen[$parent ?? ''] = true;
+        }
+
+        return \array_values(\array_filter($methods, \is_string(...)));
     }
 
     /**

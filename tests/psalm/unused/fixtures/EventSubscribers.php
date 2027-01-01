@@ -8,6 +8,31 @@ namespace Drupal\example\EventSubscriber {
     use Psr\Log\LoggerInterface;
     use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 
+    trait ListensToRenames
+    {
+        /** @return array<string, string> */
+        public static function getRenameEvents(): array
+        {
+            return [ConfigEvents::RENAME => 'onRename'];
+        }
+
+        public function onRename(): void {}
+
+        public function forgottenInTrait(): void {} // error: PossiblyUnusedMethod "RenameSubscriber::forgottenInTrait"
+
+        protected function onProtected(): void {} // error: PossiblyUnusedMethod "RenameSubscriber::onProtected"
+    }
+
+    final class RenameSubscriber implements EventSubscriberInterface
+    {
+        use ListensToRenames;
+
+        public static function getSubscribedEvents(): array
+        {
+            return self::getRenameEvents() + [ConfigEvents::DELETE => 'onProtected'];
+        }
+    }
+
     abstract class NameSubscriberBase implements EventSubscriberInterface
     {
         public function onDelete(ConfigCrudEvent $event): void

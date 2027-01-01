@@ -1,0 +1,19 @@
+services:
+  guestbook_logger:
+    class: Drupal\guestbook\Logger
+  guest_subscriber:
+    class: Drupal\Core\EventSubscriber\GuestSubscriber
+  guest_logger:
+    class: Drupal\Core\EventSubscriber\GuestLogger
+  cache_context.guest:
+    class: Drupal\Core\Cache\Context\CalculatedCacheContextInterface
+  guest.context:
+    class: Drupal\Core\Plugin\Context\ContextProviderInterface
+  guest.constraint:
+    class: Drupal\Core\Validation\GuestConstraint
+  guest.optimizer:
+    class: Drupal\Core\Asset\AssetCollectionGroupOptimizerInterface
+  cache_contexts_manager:
+    class: Drupal\Core\Cache\Context\CacheContextsManager
+  context.repository:
+    class: Drupal\Core\Plugin\Context\LazyContextRepository

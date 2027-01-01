@@ -12,8 +12,18 @@ services:
   example.report_alias: '@example.report'
   acme.report:
     class: Acme\Report\Report
+  acme.badge:
+    class: Acme\Cart\Badge
+  example.cart:
+    class: Drupal\example\LazyBuilder\CartBuilder
+  example.cart_alias: '@example.cart'
+  Drupal\example\LazyBuilder\CartBuilderInterface: '@example.cart'
   example.name_subscriber:
     class: Drupal\example\EventSubscriber\NameSubscriber
+    tags:
+      - { name: event_subscriber }
+  example.rename_subscriber:
+    class: Drupal\example\EventSubscriber\RenameSubscriber
     tags:
       - { name: event_subscriber }
   example.name_logger:
@@ -22,3 +32,68 @@ services:
     class: Drupal\example\EventSubscriber\ConfigSubscriber
     tags:
       - { name: event_subscriber }
+  example.maker:
+    class: Drupal\example\ServiceFactories\Maker
+  Drupal\example\ServiceFactories\StaticMaker: '@example.maker'
+  example.made_by_list:
+    class: stdClass
+    factory: ['@example.maker', 'fromList']
+  example.made_by_string:
+    class: stdClass
+    factory: example.maker:fromString
+  example.made_by_class:
+    class: stdClass
+    factory: ['Drupal\example\ServiceFactories\StaticMaker', 'fromClass']
+  example.made_by_nothing:
+    class: stdClass
+    factory: ['@example.maker', 'missing']
+  example.wired_base:
+    abstract: true
+    calls:
+      - [setInherited, []]
+    tags:
+      - { name: access_check }
+  example.wired:
+    class: Drupal\example\ServiceMethods\Wired
+    parent: example.wired_base
+    calls:
+      - [setByList, ['@example.maker']]
+      - { method: setByName, arguments: [] }
+    configurator: ['@example.configurator', 'configure']
+  example.configurator:
+    class: Drupal\example\ServiceMethods\Configurator
+  Drupal\example\ServiceMethods\StaticConfigurator: '@example.configurator'
+  example.configured_by_class:
+    class: stdClass
+    configurator: ['Drupal\example\ServiceMethods\StaticConfigurator', 'configureStatic']
+  example.access:
+    class: Drupal\example\ServiceMethods\Access
+    tags:
+      - { name: access_check, applies_to: _example }
+  example.named_access:
+    class: Drupal\example\ServiceMethods\NamedAccess
+    tags:
+      - { name: access_check, method: replaced }
+      - { name: access_check, method: check }
+  example.collector:
+    class: Drupal\example\ServiceMethods\Collector
+    tags:
+      - { name: service_collector, tag: example_item, call: addItem }
+      - { name: service_collector, tag: example_handler }
+      - { name: service_id_collector, tag: example_id, call: addId }
+  example.altered:
+    class: Drupal\example\MethodCalls\Altered
+  example.resource:
+    class: Drupal\example\Hook\Resource
+  example.configured_optional:
+    class: stdClass
+    factory: ['@?example.configurator', 'createOptional']
+    configurator: ['@?example.configurator=', 'configureOptional']
+  example.replaced:
+    class: stdClass
+    factory: ['@example.configurator', 'createOld']
+    configurator: ['@example.configurator', 'configureOld']
+    calls:
+      - [setOld, []]
+    tags:
+      - { name: service_collector, tag: example_item, call: addOld }

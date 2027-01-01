@@ -1,0 +1,24 @@
+<?xml version="1.0"?>
+<psalm
+    errorLevel="1"
+    findUnusedCode="true"
+    findUnusedPsalmSuppress="true"
+    ensureOverrideAttribute="false"
+    loadLibraryPlugins="false"
+    xmlns="https://getpsalm.org/schema/config"
+>
+    <plugins>
+        <pluginClass class="Psalm\DrupalPlugin\Plugin">
+            <!-- So that fixtures/core is the directory of core -->
+            <drupalRoot>fixtures</drupalRoot>
+        </pluginClass>
+    </plugins>
+    <projectFiles>
+        <directory name="fixtures/core/lib"/>
+        <!-- Only the src of one module of core: its YAML files are not in it -->
+        <directory name="fixtures/core/modules/guestbook/src"/>
+        <ignoreFiles>
+            <directory name="../../../vendor"/>
+        </ignoreFiles>
+    </projectFiles>
+</psalm>

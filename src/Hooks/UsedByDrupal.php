@@ -37,6 +37,31 @@ final class UsedByDrupal implements AfterCodebasePopulatedInterface
     /** Only in quotes: a comment that mentions a class does not use it */
     private const IN_ANNOTATION = '/"\\\\?(Drupal\\\\\w+\\\\[\w\\\\]+)(?:::(\w+))?"/';
 
+    /** `callback: Class::method` or `callback: [Class, method]` of a constraint */
+    private const IN_SCHEMA = '/^[^#\n]*\bcallback:[\s["\'-]*\\\\?(Drupal\\\\\w+\\\\[\w\\\\]+)(?:::|["\']?\s*(?:,|\n\s*-)\s*["\']?)(\w+)/m';
+
+    /**
+     * Classes of core => the methods that they call on a value whose type Psalm cannot know. Without the class in the
+     * project, nothing there calls them.
+     */
+    private const CALLS = [
+        // On services that they get from the container by an ID
+        'Drupal\Core\Cache\Context\CacheContextsManager' => [
+            'Drupal\Core\Cache\Context\CalculatedCacheContextInterface::getLabel',
+            'Drupal\Core\Cache\Context\CalculatedCacheContextInterface::getContext',
+            'Drupal\Core\Cache\Context\CalculatedCacheContextInterface::getCacheableMetadata',
+        ],
+        'Drupal\Core\Plugin\Context\LazyContextRepository' => [
+            'Drupal\Core\Plugin\Context\ContextProviderInterface::getRuntimeContexts',
+            'Drupal\Core\Plugin\Context\ContextProviderInterface::getAvailableContexts',
+        ],
+        // @todo-by 2027-06-01 remove these if core is fixed: https://github.com/psalm/psalm-plugin-drupal/issues/147
+        'Drupal\system\Controller\AssetControllerBase' => [
+            'Drupal\Core\Asset\AssetCollectionGroupOptimizerInterface::optimizeGroup',
+        ],
+        'Drupal\jsonapi\Controller\EntityResource' => ['Drupal\jsonapi\Query\Sort::fields'],
+    ];
+
     private const HOOK = 'drupal\core\hook\attribute\hook';
     private const COMMAND = 'symfony\component\console\attribute\ascommand';
     private const ROUTE = 'symfony\component\routing\attribute\route';
@@ -78,29 +103,49 @@ final class UsedByDrupal implements AfterCodebasePopulatedInterface
     public static function afterCodebasePopulated(AfterCodebasePopulatedEvent $event): void
     {
         $codebase = $event->getCodebase();
+        // Not found in the text below: the class of `service:method` is in another file
+        $named = [...self::$project?->getRouteMethods() ?? [], ...self::$project?->getServiceMethods() ?? []];
+        foreach ($named as $file => $methods) {
+            foreach ($methods as $method) {
+                $codebase->methodExists($method, source_file_path: $file);
+            }
+        }
+
         $core = self::$project->core ?? null;
-        foreach (self::$project->extensions ?? [] as $directory) {
-            // Core names no class of another module. The project may only be the src directory of a module.
-            if ($core !== null && \str_starts_with($directory, $core . '/')) {
+        // Real paths, with the separator of the system
+        $is_in_core = static fn(string $path): bool => $core !== null
+            && \str_starts_with($path . \DIRECTORY_SEPARATOR, $core . \DIRECTORY_SEPARATOR);
+        $is_core_analyzed = false;
+        foreach ($codebase->classlike_storage_provider->getAll() as $storage) {
+            $file = $storage->location?->file_path;
+            if ($file !== null && $codebase->config->isInProjectDirs($file)) {
+                self::referenceClass($codebase, $storage, $file);
+                $is_core_analyzed = $is_core_analyzed || $is_in_core($file);
+                if ($core !== null) {
+                    foreach (self::CALLS[$storage->name] ?? [] as $method) {
+                        $codebase->methodExists($method, source_file_path: $core . '/core.services.yml');
+                    }
+                }
+            }
+        }
+
+        foreach ([...($core === null ? [] : [$core]), ...\array_values(self::$project->extensions ?? [])] as $directory) {
+            // Core names no class of another project, but its modules name classes of each other. The project may only
+            // be the src directory of a module, without its YAML files.
+            if (!$is_core_analyzed && $is_in_core($directory)) {
                 continue;
             }
 
             foreach (Project::glob($directory . '/*.yml') as $file) {
                 self::referenceNamedClasses($codebase, self::IN_YAML, $file, $file);
             }
-        }
 
-        // Not found in the text above: the class of `service:method` is in another file
-        foreach (self::$project?->getRouteMethods() ?? [] as $file => $methods) {
-            foreach ($methods as $method) {
-                $codebase->methodExists($method, source_file_path: $file);
-            }
-        }
-
-        foreach ($codebase->classlike_storage_provider->getAll() as $storage) {
-            $file = $storage->location?->file_path;
-            if ($file !== null && $codebase->config->isInProjectDirs($file)) {
-                self::referenceClass($codebase, $storage, $file);
+            foreach (Project::glob($directory . '/config/schema/*.yml') as $file) {
+                $text = \str_replace('\\\\', '\\', (string) \file_get_contents($file));
+                \preg_match_all(self::IN_SCHEMA, $text, $matches, \PREG_SET_ORDER);
+                foreach ($matches as $match) {
+                    $codebase->methodExists($match[1] . '::' . $match[2], source_file_path: $file);
+                }
             }
         }
     }
@@ -172,6 +217,13 @@ final class UsedByDrupal implements AfterCodebasePopulatedInterface
         $namespace = \explode('\\', $storage->name);
         $extension = $namespace[1] ?? '';
         $info = self::$project->extensions[$extension] ?? null;
+        $core = self::$project->core ?? null;
+        // Drupal discovers nothing by its place in this namespace
+        if ($namespace[0] === 'Drupal' && $extension === 'Core' && $core !== null) {
+            self::referenceProperties($codebase, $storage, $file, $core . '/core.services.yml');
+            self::referenceSubscriber($codebase, $storage, $core . '/core.services.yml');
+        }
+
         if ($namespace[0] !== 'Drupal' || $info === null) {
             return;
         }
@@ -232,7 +284,11 @@ final class UsedByDrupal implements AfterCodebasePopulatedInterface
         }
 
         self::referenceProperties($codebase, $storage, $file, $info);
+        self::referenceSubscriber($codebase, $storage, $info);
+    }
 
+    private static function referenceSubscriber(Codebase $codebase, ClassLikeStorage $storage, string $info): void
+    {
         if (!isset($storage->class_implements[self::SUBSCRIBER])) {
             return;
         }
@@ -241,6 +297,20 @@ final class UsedByDrupal implements AfterCodebasePopulatedInterface
         foreach ($storage->methods as $name => $method) {
             if ($method->visibility === 1) {
                 $codebase->addReferenceToFunctionLike(\strtolower($storage->name) . '::' . $name, file_path: $info);
+            }
+        }
+
+        // A trait has other public methods than listeners, so the class or the trait must name the method
+        foreach ($storage->declaring_method_ids as $name => $method_id) {
+            $trait = $codebase->classlike_storage_provider->get($method_id->fq_class_name);
+            if (!$trait->is_trait || $storage->location === null || $trait->location === null) {
+                continue;
+            }
+
+            $text = $codebase->getFileContents($storage->location->file_path)
+                . $codebase->getFileContents($trait->location->file_path);
+            if (self::isPublic($codebase, $storage, $name) && \preg_match('/[\'"]' . $name . '[\'"]/i', $text) === 1) {
+                $codebase->methodExists($storage->name . '::' . $name, source_file_path: $info);
             }
         }
     }

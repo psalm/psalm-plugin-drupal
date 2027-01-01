@@ -1,0 +1,9 @@
+services:
+  _defaults:
+    tags:
+      - access_check
+  Drupal\example\ServiceMethods\DefaultAccess: ~
+  example.replaced:
+    class: Drupal\example\ServiceMethods\Replacing
+    calls:
+      - [setNew, []]

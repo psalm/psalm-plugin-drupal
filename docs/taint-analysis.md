@@ -1,6 +1,6 @@
 # Taint analysis
 
-Psalm follows user input through the code, see [its documentation](https://psalm.dev/docs/security_analysis/). This page lists what the plugin treats as user input in Drupal, and where Psalm reports it. Some problems are not found, see [the limitations](limitations.md#taint-analysis).
+[Psalm tracks user input](https://psalm.dev/docs/security_analysis/) through the code. This page lists what counts as input in Drupal, where Psalm reports it and [what it can miss](limitations.md#taint-analysis).
 
 ## User input
 

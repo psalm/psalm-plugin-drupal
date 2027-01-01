@@ -4,7 +4,7 @@ namespace Drupal\Core\Entity;
 
 interface EntityInterface
 {
-    // @todo-by https://github.com/vimeo/psalm/issues/19033 remove the saved check from the limitations in README and in the EntityStateLimitations fixture
+    // @todo-by https://github.com/vimeo/psalm/issues/19033 remove the saved check from docs/limitations.md and from the EntityStateLimitations fixture
     /**
      * A new entity may have an id too, see enforceIsNew(), so `!=null` and not `!null`, which Psalm would negate.
      *

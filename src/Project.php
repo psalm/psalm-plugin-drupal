@@ -7,6 +7,7 @@ namespace Psalm\DrupalPlugin;
 use Composer\InstalledVersions;
 use Psalm\DrupalPlugin\Entity\Definition;
 use Symfony\Component\Yaml\Exception\ParseException;
+use Symfony\Component\Yaml\Tag\TaggedValue;
 use Symfony\Component\Yaml\Yaml;
 
 /**
@@ -15,10 +16,10 @@ use Symfony\Component\Yaml\Yaml;
  */
 final class Project
 {
-    /** Directories that never hold another extension, or only those of tests */
+    /** Directories that never hold another extension, or only those of tests. Except `modules/config`, see below */
     private const SKIPPED = [
-        '.git', 'vendor', 'node_modules', 'src', 'tests', 'config', 'css', 'js', 'images', 'templates', 'assets',
-        'translations', 'files',
+        '.', '..', '.git', 'vendor', 'node_modules', 'src', 'tests', 'config', 'css', 'js', 'images', 'templates',
+        'assets', 'translations', 'files',
     ];
 
     /** Below `Drupal\`: the namespaces in core/tests */
@@ -72,10 +73,20 @@ final class Project
             $directories[] = $base_dir;
         }
 
+        $project = \rtrim(self::normalize($base_dir), \DIRECTORY_SEPARATOR) . \DIRECTORY_SEPARATOR;
+        $visited = [];
         $extensions = [];
+        $weights = [];
         foreach ($directories as $directory) {
-            foreach (self::findInfoFiles($directory) as $file) {
-                $extensions[\basename($file, '.info.yml')] ??= \dirname($file);
+            foreach (self::findInfoFiles($directory, $project, $visited) as $installed => $file) {
+                $name = \basename($file, '.info.yml');
+                $weight = self::getWeight($core, $installed);
+                // As in Drupal's ExtensionDiscovery, a later copy replaces one that does not weigh more. It takes the
+                // place of the first one in the array, as the order decides which definition of a service wins.
+                if (!isset($extensions[$name]) || ($weight > 0 && $weight >= $weights[$name])) {
+                    $extensions[$name] = \dirname($file);
+                    $weights[$name] = $weight;
+                }
             }
         }
 
@@ -87,13 +98,22 @@ final class Project
     }
 
     /**
-     * The files of the extensions and of core with functions and constants, which Drupal loads without an autoloader
+     * The files of the extensions, of core and of Drush with functions and constants, which Drupal and Drush load
+     * without an autoloader
      *
      * @return list<string>
      */
     public function getProceduralFiles(): array
     {
         $files = $this->core === null ? [] : self::glob($this->core . '/includes/*.inc');
+        // Drush 15 has no such files
+        $drush = InstalledVersions::isInstalled('drush/drush')
+            ? InstalledVersions::getInstallPath('drush/drush')
+            : null;
+        if ($drush !== null) {
+            $files = [...$files, ...self::glob(self::normalize($drush) . '/includes/*.inc')];
+        }
+
         foreach ($this->extensions as $name => $directory) {
             foreach (['module', 'install', 'profile', 'theme'] as $extension) {
                 if (\is_file("$directory/$name.$extension")) {
@@ -190,6 +210,80 @@ final class Project
     }
 
     /**
+     * The services that a *.services.yml file passes to its own services, except optional references and those of a
+     * deprecated service
+     *
+     * @return array<int, string> offset of the `@` in the text => service id
+     */
+    public static function getServiceReferences(string $text): array
+    {
+        // The parser gives no positions, so each reference carries its offset: `@foo` at offset 12 is parsed as
+        // `@12~hash~foo`. `factory: foo:create` has no `@`. No string of the text can look marked, as it cannot hold
+        // the hash of the text, not even with escapes.
+        $mark = '~' . \hash('sha256', $text) . '~';
+
+        // A value in double quotes with a `\` is not marked, also if the `\` ends the line before the `@`
+        $marked = \preg_replace_callback(
+            '/"(?:\\\\\R\s*+)++@(*SKIP)(*FAIL)|@(?!(?<="@)[^"\\\\]*+\\\\)|\bfactory[\'"]?\s*:\s*[\'"]?\K(?!(?<=")[^"\\\\]*+\\\\)(?=[\w.\\\\-]+:\w)/',
+            static fn(array $match): string => $match[0][0] . $match[0][1] . $mark,
+            $text,
+            flags: \PREG_OFFSET_CAPTURE,
+        );
+
+        $references = [];
+        $services = self::getArray(self::parseYaml((string) $marked), 'services') ?? [];
+        foreach (\array_filter($services, \is_array(...)) as $definition) {
+            // Drupal reads nothing else of an alias
+            if (isset($definition['alias']) || isset($definition['deprecated'])) {
+                continue;
+            }
+
+            // As YamlFileLoader of Drupal resolves them: not the names of methods
+            $references += self::findReferences([
+                $definition['arguments'] ?? null,
+                $definition['properties'] ?? null,
+                self::getArray($definition, 'factory')[0] ?? null,
+                self::getArray($definition, 'configurator')[0] ?? null,
+            ], $mark);
+            foreach (\array_filter(self::getArray($definition, 'calls') ?? [], \is_array(...)) as $call) {
+                $references += self::findReferences(
+                    isset($call['method']) ? $call['arguments'] ?? null : $call[1] ?? null,
+                    $mark,
+                );
+            }
+
+            $factory = self::getString($definition, 'factory') ?? '';
+            if (\preg_match('/^(\d+)' . $mark . '([^:]+):[^:]+$/D', $factory, $match) === 1) {
+                $references[(int) $match[1]] = $match[2];
+            }
+        }
+
+        return $references;
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    private static function findReferences(mixed $value, string $mark): array
+    {
+        if ($value instanceof TaggedValue) {
+            return $value->getTag() === 'service_closure' ? self::findReferences($value->getValue(), $mark) : [];
+        }
+
+        if (\is_array($value)) {
+            return \array_replace([], ...\array_map(
+                static fn(mixed $item): array => self::findReferences($item, $mark),
+                \array_values($value),
+            ));
+        }
+
+        // `@@` starts a plain string, `@?` an optional reference and `@>` a closure. Drupal drops a `=` at the end.
+        return \is_string($value) && \preg_match('/^@(\d+)' . $mark . '>?([^@?=>].*?)=?$/D', $value, $match) === 1
+            ? [(int) $match[1] => $match[2]]
+            : [];
+    }
+
+    /**
      * The parameters of controllers and forms that hold raw text of the URL
      *
      * @return array<string, array<string, true>> `class::method` in lower case => names of parameters
@@ -242,29 +336,23 @@ final class Project
     }
 
     /**
-     * The forms that only administrators can open: each of their routes asks for a permission with `restrict access`
+     * The forms that routes name, by their class or as a service
      *
-     * @return array<string, true> class in lower case => true
+     * @return array<string, bool> class => whether only administrators can open it: each of its routes asks for a
+     *     permission with `restrict access`
      */
-    public function getRestrictedForms(): array
+    public function getForms(): array
     {
-        $restricted = [];
-        $open = [];
+        $forms = [];
         foreach ($this->getRoutes() as $route) {
             $form = self::getString(self::getArray($route, 'defaults') ?? [], '_form');
-            if ($form === null) {
-                continue;
-            }
-
-            $class = \strtolower(\ltrim($form, '\\'));
-            if ($this->isRestricted($route)) {
-                $restricted[$class] = true;
-            } else {
-                $open[$class] = true;
+            if ($form !== null) {
+                $class = $this->getServiceClass($form) ?? \ltrim($form, '\\');
+                $forms[$class] = ($forms[$class] ?? true) && $this->isRestricted($route);
             }
         }
 
-        return \array_diff_key($restricted, $open);
+        return $forms;
     }
 
     /**
@@ -405,6 +493,31 @@ final class Project
     }
 
     /**
+     * The types of configuration that core and the extensions define, as their files have them
+     *
+     * @return array<array-key, array<array-key, mixed>> type => definition
+     */
+    public function getConfigTypes(): array
+    {
+        $types = [];
+        $conflicts = [];
+        foreach ([...($this->core === null ? [] : [$this->core]), ...\array_values($this->extensions)] as $directory) {
+            foreach (self::glob($directory . '/config/schema/*.yml') as $file) {
+                foreach (\array_filter(self::readYaml($file), \is_array(...)) as $type => $definition) {
+                    if (($types[$type] ?? $definition) !== $definition) {
+                        $conflicts[$type] = [];
+                    }
+
+                    $types[$type] = $definition;
+                }
+            }
+        }
+
+        // In Drupal the last module wins, and which one is the last depends on the site
+        return \array_replace($types, $conflicts);
+    }
+
+    /**
      * @return list<string>
      */
     public function getServiceFiles(): array
@@ -430,7 +543,7 @@ final class Project
     /**
      * @param array<array-key, mixed> $data
      */
-    private static function getString(array $data, string $key): ?string
+    public static function getString(array $data, string $key): ?string
     {
         return \is_string($data[$key] ?? null) ? $data[$key] : null;
     }
@@ -439,7 +552,7 @@ final class Project
      * @param array<array-key, mixed> $data
      * @return array<array-key, mixed>|null
      */
-    private static function getArray(array $data, string $key): ?array
+    public static function getArray(array $data, string $key): ?array
     {
         return \is_array($data[$key] ?? null) ? $data[$key] : null;
     }
@@ -526,39 +639,33 @@ final class Project
     /**
      * @param array<array-key, mixed> $definitions
      */
-    private static function resolveClass(array $definitions, string $id, int $depth = 0): ?string
+    private static function resolveClass(array $definitions, string $id): ?string
     {
-        if ($depth > 10 || !\array_key_exists($id, $definitions)) {
-            return null;
-        }
-
-        $reference = self::getString($definitions, $id);
-        if ($reference !== null) {
-            return \str_starts_with($reference, '@')
-                ? self::resolveClass($definitions, \substr($reference, 1), $depth + 1)
-                : null;
-        }
-
-        $definition = self::getArray($definitions, $id);
-        if ($definition !== null) {
-            $alias = self::getString($definition, 'alias');
-            if ($alias !== null) {
-                return self::resolveClass($definitions, \ltrim($alias, '@'), $depth + 1);
+        $seen = [];
+        while (true) {
+            $id = self::resolveAlias($definitions, $id);
+            // An id seen before is a cycle of `parent`; a string left after the aliases is no definition
+            if ($id === null || isset($seen[$id]) || !\array_key_exists($id, $definitions)
+                || \is_string($definitions[$id])
+            ) {
+                return null;
             }
 
+            $seen[$id] = true;
+            $definition = self::getArray($definitions, $id) ?? [];
             $class = self::getString($definition, 'class');
             if ($class !== null) {
                 return \str_contains($class, '%') ? null : \ltrim($class, '\\');
             }
 
             $parent = self::getString($definition, 'parent');
-            if ($parent !== null) {
-                return self::resolveClass($definitions, $parent, $depth + 1);
+            if ($parent === null) {
+                // `Drupal\foo\Bar: ~` and `Drupal\foo\Bar: { autowire: true }`
+                return \str_contains($id, '\\') ? \ltrim($id, '\\') : null;
             }
-        }
 
-        // `Drupal\foo\Bar: ~` and `Drupal\foo\Bar: { autowire: true }`
-        return \str_contains($id, '\\') ? \ltrim($id, '\\') : null;
+            $id = $parent;
+        }
     }
 
     /**
@@ -566,12 +673,16 @@ final class Project
      */
     private static function readYaml(string $file): array
     {
-        if (!\is_file($file)) {
-            return [];
-        }
+        return \is_file($file) ? self::parseYaml((string) \file_get_contents($file)) : [];
+    }
 
+    /**
+     * @return array<array-key, mixed>
+     */
+    private static function parseYaml(string $text): array
+    {
         try {
-            return self::arrayOrEmpty(Yaml::parse((string) \file_get_contents($file), Yaml::PARSE_CUSTOM_TAGS));
+            return self::arrayOrEmpty(Yaml::parse($text, Yaml::PARSE_CUSTOM_TAGS));
         } catch (ParseException) {
             return [];
         }
@@ -585,7 +696,7 @@ final class Project
         return \is_array($value) ? $value : [];
     }
 
-    private static function findCore(string $base_dir, ?string $root): ?string
+    public static function findCore(string $base_dir, ?string $root = null): ?string
     {
         $candidates = $root === null ? [] : [$root, $base_dir . '/' . $root];
         foreach (['', '/web', '/docroot', '/html'] as $directory) {
@@ -613,29 +724,119 @@ final class Project
     }
 
     /**
-     * @return list<string>
+     * The rule of Drupal's ExtensionDiscovery: core, then profiles, sites/all, the root and the directory of the site.
+     *
+     * @return int 0 for an info file that Drupal does not find, or only for one of several sites
      */
-    private static function findInfoFiles(string $directory): array
+    private static function getWeight(?string $core, string $installed): int
     {
-        if (!\is_dir($directory)) {
-            return [];
+        $path = \strtr($installed, '\\', '/');
+        $web = $core === null ? null : \strtr(\dirname($core), '\\', '/') . '/';
+        if ($web === null || !\str_starts_with($path, $web)) {
+            return 0;
         }
 
-        $iterator = new \RecursiveIteratorIterator(new \RecursiveCallbackFilterIterator(
-            new \RecursiveDirectoryIterator(self::normalize($directory), \FilesystemIterator::SKIP_DOTS),
-            static fn(mixed $file): bool => $file instanceof \SplFileInfo && ($file->isDir()
-                ? !\in_array($file->getFilename(), self::SKIPPED, true)
-                : \str_ends_with($file->getFilename(), '.info.yml')),
-        ));
+        $path = \substr($path, \strlen($web));
+        // Drupal never enters these directories, which the walk does not skip
+        if (\preg_match('#(^|/)(\.|(Drupal|fixtures|includes|lib|misc)/)#', $path) === 1
+            || \preg_match('#^(core/|sites/all/|sites/default/|)(modules|themes|profiles)/#', $path, $matches) !== 1
+        ) {
+            return 0;
+        }
 
+        if ($matches[2] === 'profiles') {
+            return 3;
+        }
+
+        // A theme weighs less than a module of the same origin, so that it does not replace it
+        $themes = ['core/' => 1, 'sites/all/' => 4, '' => 6, 'sites/default/' => 8][$matches[1]];
+
+        return $matches[2] === 'themes' ? $themes : $themes + 1;
+    }
+
+    /**
+     * Follows links, as Composer links the packages of path repositories. An extension has its real directory, that
+     * of the files that Psalm analyzes. The order is that of the installed paths, as it decides which of two
+     * extensions of a name, or of two definitions of a service, wins.
+     *
+     * @param string $project the real directory of psalm.xml, with a trailing separator
+     * @param array<string, true> $visited the directories walked by any call, so that a circle of links ends
+     * @return array<string, string> installed path of an info file => its real path
+     */
+    private static function findInfoFiles(string $directory, string $project, array &$visited): array
+    {
         $files = [];
-        /** @var \SplFileInfo $file */
-        foreach ($iterator as $file) {
-            $files[] = $file->getPathname();
+        $packages = [];
+        // Pairs of an installed path, with a trailing separator, and a real directory
+        $stack = \is_dir($directory) ? [[$directory . \DIRECTORY_SEPARATOR, self::normalize($directory)]] : [];
+        while ($stack !== []) {
+            [$installed, $current] = \array_pop($stack);
+            // A file system root is its own parent. Walking it would walk the whole disk.
+            if (isset($visited[$current]) || \dirname($current) === $current) {
+                continue;
+            }
+
+            $visited[$current] = true;
+            $directories = [];
+            foreach (self::readDirectory($current) as $name) {
+                // As Drupal does: a `config` directly in `modules` is not one of configuration, but core's config module.
+                // Behind a link, only one of the two paths may have the name `modules`.
+                if (\in_array($name, self::SKIPPED, true)
+                    && !($name === 'config' && (\basename($installed) === 'modules' || \basename($current) === 'modules'))
+                ) {
+                    continue;
+                }
+
+                $path = $current . \DIRECTORY_SEPARATOR . $name;
+                if (!\is_dir($path)) {
+                    // is_file() is false for a dead link
+                    if (\str_ends_with($name, '.info.yml') && \is_file($path)) {
+                        $files[$installed . $name] = $path;
+                    }
+                } elseif (!\is_link($path)) {
+                    $directories[$installed . $name . \DIRECTORY_SEPARATOR] = $path;
+                } else {
+                    // Outside the project only a package is followed
+                    $target = \realpath($path);
+                    if ($target !== false && !isset($visited[$target])
+                        && (\str_starts_with($target . \DIRECTORY_SEPARATOR, $project)
+                            || ($packages[$target] ??= self::holdsInfoFile($target)))
+                    ) {
+                        $directories[$installed . $name . \DIRECTORY_SEPARATOR] = $target;
+                    }
+                }
+            }
+
+            // Last on the stack is walked first: the order of the files, so that a directory with two names gets the
+            // one that comes first
+            \krsort($directories, \SORT_STRING);
+            foreach ($directories as $next => $real) {
+                $stack[] = [$next, $real];
+            }
         }
 
-        \sort($files);
+        \ksort($files, \SORT_STRING);
 
         return $files;
+    }
+
+    private static function holdsInfoFile(string $directory): bool
+    {
+        foreach (self::readDirectory($directory) as $name) {
+            if (\str_ends_with($name, '.info.yml') && \is_file($directory . \DIRECTORY_SEPARATOR . $name)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * @return list<string> the names in a directory, none if it cannot be read
+     */
+    private static function readDirectory(string $directory): array
+    {
+        // Asked first, as scandir() warns for such a directory
+        return \is_readable($directory) ? (\scandir($directory, \SCANDIR_SORT_NONE) ?: []) : [];
     }
 }

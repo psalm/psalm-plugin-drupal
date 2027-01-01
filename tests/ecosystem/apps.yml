@@ -1,0 +1,206 @@
+# Real Drupal projects that the ecosystem diff analyses with the base and the head of a pull request.
+# Fields: https://github.com/psalm/ecosystem-diff#appsyml
+#
+# `default` runs on every pull request that changes the plugin, and `paths` adds groups. A project belongs in `default`
+# only while the whole check takes at most 5 minutes. This rule chooses the projects, it is no `timeout`: a job may
+# take the 12 minutes that the tool gives it.
+base_branch: master
+php: "8.5"
+# As many threads as the runners of GitHub have cores. Two runs of one commit must agree: `run --self-check`.
+psalm_args: --threads=4
+# A module, profile or theme has no Drupal of its own: install one around it, in web/, as in a site. Its own scripts
+# and Composer plugins (patches, scaffold) do not run. composer/installers must run: without it, contrib modules stay
+# in vendor/, where the plugin does not look. Drush is there for the base class of commands.
+# Some dependencies of drupalorg and search_api require them again, so their root package needs a version.
+before_install: >-
+  { test -f composer.json || echo '{}' > composer.json; } &&
+  composer --no-scripts config --unset scripts &&
+  composer config --unset allow-plugins &&
+  composer config allow-plugins.composer/installers true &&
+  composer config 'allow-plugins.*' false &&
+  if grep -qE '"name": *"drupal/(drupalorg|search_api)"' composer.json; then composer config version 1.x-dev; fi &&
+  composer config repositories.drupal composer https://packages.drupal.org/8 &&
+  composer config --json extra.installer-paths '{"web/core": ["type:drupal-core"], "web/modules/contrib/{$name}": ["type:drupal-module"], "web/profiles/contrib/{$name}": ["type:drupal-profile"], "web/themes/contrib/{$name}": ["type:drupal-theme"]}' &&
+  composer require --no-update drupal/core:11.5.1 composer/installers:^2.3 drush/drush:^13
+
+groups:
+  default: Runs on every pull request that changes the plugin
+  full: Large projects, on request and before a release
+  entities: Entity types, storages and fields
+  services: Services of *.services.yml files
+  forms: Forms, render arrays and their callbacks
+  plugins: Plugins, hooks and other classes that Drupal calls
+  taint: Request input, SQL, files and redirects
+  drush: Drush commands
+  config: Configuration and its schema
+  theme: Themes and Twig templates
+
+flags:
+  "--no-taint-analysis": No taint analysis, so faster and with less memory
+
+# The automatic run, a bare `/ecosystem-diff` and a local run without `--apps` add these for the changed files.
+# `default` always runs, so only a group with a project of `full` adds something. No rule for src/Plugin.php: every new
+# hook changes it, and more jobs mean a longer queue for the runners.
+paths:
+  "src/Entity/*": entities
+  "src/Hooks/Entity*": entities
+  "src/Hooks/MagicFieldIssues.php": entities
+  "src/Hooks/AssertedResults.php": entities
+  "src/Config/*": config
+  "src/Hooks/ConfigTypes.php": config
+  "src/Hooks/MarkupConcatenation.php": forms theme
+  "src/Hooks/ServiceReturnTypeProvider.php": services
+  "src/Hooks/ServiceReferences.php": services
+  "src/Hooks/RouteParameterTaints.php": taint
+  "src/Hooks/FormValueTaints.php": taint forms
+  "src/Hooks/RenderArraySinks.php": taint forms
+  "src/Hooks/CallbackReferences.php": forms
+  "src/Hooks/UsedByDrupal.php": plugins
+  "src/Hooks/InitializedByDrupal.php": forms plugins
+  "src/Hooks/ClassFileLocator.php": full
+  "src/Project.php": services
+  "stubs/Entity.phpstub": entities
+  "stubs/Field.phpstub": entities
+  "stubs/Config.phpstub": config
+  "stubs/Url.phpstub": services
+  "stubs/Database.phpstub": taint
+  "stubs/File.phpstub": taint
+  "stubs/Markup.phpstub": taint
+  "stubs/Request.phpstub": taint
+
+apps:
+  - name: niklan-net
+    repo: https://github.com/Niklan/niklan.net
+    ref: "c763da34278f647d7b66b80c92212e1fc04b5e35"
+    groups: [default, entities, services, theme]
+    dirs: [app/modules, app/themes]
+    # A site has its own paths for composer/installers. It can also have `vcs` repositories: through the API, Composer
+    # asks GitHub about each of their branches and tags, which used up the hourly limit that all workflows share.
+    before_install: &site >-
+      composer --no-scripts config --unset scripts &&
+      composer config --unset allow-plugins &&
+      composer config allow-plugins.composer/installers true &&
+      composer config 'allow-plugins.*' false &&
+      composer config use-github-api false
+    why: "site on PHP 8.4: 13 modules and a theme from path repositories, 45 #[Hook] methods"
+
+  - name: nidirect
+    repo: https://github.com/dof-dss/nidirect-drupal
+    ref: "0e0e96c1cc96e620ec8b5f1658038b59c0ee859f"
+    groups: [default, entities, forms, theme]
+    dirs: [web/modules/custom, web/modules/interim, web/themes/custom]
+    before_install: *site
+    why: "government site: 124 field storages in config/sync, procedural code and classes"
+
+  - name: farmos
+    repo: https://github.com/farmOS/farmOS
+    ref: "9e025dda0823951f33085ed3532c7761236081ef"
+    groups: [default, entities, plugins, services]
+    why: "distribution: 119 modules, 217 #[Hook] methods, 22 entity and bundle types"
+
+  - name: drupal-core
+    repo: https://github.com/drupal/drupal
+    # 11.5.1
+    ref: "e8d75cd11926aa201261afb7fd72c946075179b1"
+    groups: [default, entities, services, forms, taint, config]
+    # With their tests.
+    dirs: [core/modules/comment, core/modules/contact, core/modules/dblog, core/modules/editor, core/modules/file, core/modules/shortcut]
+    before_install: *site
+    why: "core: six modules with 307 test classes, form and render callbacks, lazy builders, uploads"
+
+  - name: drupalorg
+    repo: https://git.drupalcode.org/project/drupalorg.git
+    ref: "39c7c188227fa3fb4c4c59a750a39b2bdbe6bfe3"
+    groups: [default, entities, services, taint, drush]
+    why: "code of drupal.org: 19 Drush commands, 12 TrustedRedirectResponse, many entity storages"
+
+  - name: webform
+    repo: https://git.drupalcode.org/project/webform.git
+    ref: "bfe81c2aedf179e8d409f1e7f94f24b22bc58400"
+    groups: [default, forms, taint, config, drush]
+    why: "large module: 150,000 lines, form and render callbacks, 2,100 lines of config schema, Drush"
+
+  - name: search-api
+    repo: https://git.drupalcode.org/project/search_api.git
+    ref: "210095074f7b34dada94a64674811a481df3984a"
+    groups: [default, plugins, taint, config, drush]
+    why: "much SQL in the database backend, plugin managers, Drush commands"
+
+  - name: paragraphs
+    repo: https://git.drupalcode.org/project/paragraphs.git
+    ref: "beee73f56b327541b5ef32d9f5a1fd79ba46fbd5"
+    groups: [default, entities, forms, plugins]
+    why: "entity heavy: six entity types, forms with many callbacks, contrib entity reference revisions"
+
+  - name: scheduler
+    repo: https://git.drupalcode.org/project/scheduler.git
+    ref: "7b5ef46ef58d0c4c1159bb51c80a4abaf937a811"
+    groups: [default, forms, plugins]
+    why: "old style: 32 functions in scheduler.module, hooks and form alters"
+
+  - name: metatag
+    repo: https://git.drupalcode.org/project/metatag.git
+    ref: "fc0501faa1404ec90dcaef9d0b6b538550f5cc16"
+    groups: [default, plugins, config]
+    # With more threads, a MixedAssignment in src/Plugin/migrate/MigrateMetatagD7Trait.php comes and goes.
+    psalm_args: --threads=1
+    why: "plugin heavy: 285 tag plugins, 1,000 lines of config schema"
+
+  - name: devel
+    repo: https://git.drupalcode.org/project/devel.git
+    ref: "329ab7ccf64d75fc4187f6a5c9d95a9e0ab0a831"
+    groups: [default, forms, drush]
+    why: "14 Drush command classes, render callbacks"
+
+  - name: gin
+    repo: https://git.drupalcode.org/project/gin.git
+    ref: "54037b9df957d1983ac8acb91aa0c7a79276e4bb"
+    groups: [default, forms, theme]
+    why: "admin theme: .theme, 25 preprocess functions, 53 Twig templates"
+
+  - name: commerce
+    repo: https://git.drupalcode.org/project/commerce.git
+    ref: "802266af52f0606ec02f524c92309971d02b1949"
+    groups: [full, entities, services, forms]
+    why: "shop: 22 entity types, 15 plugin managers, many storages"
+
+  - name: group
+    repo: https://git.drupalcode.org/project/group.git
+    ref: "d0d80bcdd5d7d9c384e5c505dfcd7ccbc462967d"
+    groups: [full, entities, services, plugins]
+    why: "entity handlers and storages of its own"
+
+  - name: eca
+    repo: https://git.drupalcode.org/project/eca.git
+    ref: "d3e3fefe64704aa0f245e16bcfcd79f7b8429705"
+    groups: [full, plugins, config, drush]
+    why: "events, conditions and actions as plugins: 770 class attributes, 5,400 lines of config schema"
+
+  - name: imce
+    repo: https://git.drupalcode.org/project/imce.git
+    ref: "edeb586d6025dd613a5d04af4540d2407a01b463"
+    groups: [full, taint, plugins]
+    why: "file manager: request input near file operations, plugin manager with annotations only"
+
+  - name: deltag-aarhus
+    repo: https://github.com/itk-dev/deltag.aarhus.dk
+    ref: "8aa53a501c6881d23a6ce37ccef659deefb038de"
+    groups: [full, entities, taint, theme, drush]
+    dirs: [web/modules/custom, web/themes/custom]
+    before_install: *site
+    why: "city site: 143 field storages in config/sync, 263 Twig templates, Drush commands"
+
+  - name: ilr
+    repo: https://github.com/ilrWebServices/ilr
+    ref: "beae68487d169aa1f2d47883dddee5a6761d7c9e"
+    groups: [full, entities, theme]
+    dirs: [web/modules/custom, web/themes/custom]
+    # Its composer.json allows PHP 5.6, and Psalm would then parse all code as PHP 5.6.
+    before_install: >-
+      composer --no-scripts config --unset scripts &&
+      composer config --unset allow-plugins &&
+      composer config allow-plugins.composer/installers true &&
+      composer config 'allow-plugins.*' false &&
+      composer config use-github-api false &&
+      composer require --no-update 'php:>=8.3'
+    why: "site of a school of Cornell University: 183 field storages in config/sync, 39 modules and themes"

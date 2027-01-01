@@ -1,0 +1,3 @@
+services:
+  stray.greeter:
+    class: Drupal\stray\Greeter

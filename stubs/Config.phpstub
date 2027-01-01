@@ -1,0 +1,40 @@
+<?php
+
+namespace Drupal\Core\Config;
+
+// The type of a configuration object has its name: ImmutableConfig<'system.site'>. The hook ConfigTypes puts it there.
+// Without a name, as in all code that only says ImmutableConfig, the default counts.
+
+/**
+ * @template-covariant TName of string = string
+ */
+abstract class ConfigBase implements \Drupal\Core\Cache\RefinableCacheableDependencyInterface
+{
+}
+
+/**
+ * @template-covariant TName of string = string
+ * @extends ConfigBase<TName>
+ */
+abstract class StorableConfigBase extends ConfigBase
+{
+}
+
+/**
+ * @template-covariant TName of string = string
+ * @extends StorableConfigBase<TName>
+ */
+class Config extends StorableConfigBase
+{
+    // @todo-by https://github.com/vimeo/psalm/issues/19091 remove the constructor: without it, Psalm reports no unset property of a subclass that has none
+    /** @param string $name */
+    public function __construct($name, StorageInterface $storage, \Symfony\Contracts\EventDispatcher\EventDispatcherInterface $eventDispatcher, TypedConfigManagerInterface $typed_config) {}
+}
+
+/**
+ * @template-covariant TName of string = string
+ * @extends Config<TName>
+ */
+class ImmutableConfig extends Config
+{
+}

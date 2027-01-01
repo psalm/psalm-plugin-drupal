@@ -2,6 +2,7 @@
 
 namespace Drupal\Core\Database;
 
+// @todo-by https://github.com/vimeo/psalm/issues/19091 remove this limitation: Psalm reports no unset property of a subclass without a constructor, and a constructor here would report what setPrefix() sets
 abstract class Connection
 {
     /**
@@ -25,6 +26,15 @@ abstract class Connection
     abstract public function queryRange($query, $from, $count, array $args = [], array $options = []);
 
     /**
+     * @param string $query
+     * @param array $options
+     * @return \Drupal\Core\Database\StatementInterface
+     *
+     * @psalm-taint-sink sql $query
+     */
+    public function prepareStatement(string $query, array $options, bool $allow_row_count = FALSE): StatementInterface {}
+
+    /**
      * @param string $table
      * @return string
      *
@@ -43,6 +53,19 @@ abstract class Connection
     public function escapeField($field) {}
 }
 
+interface SupportsTemporaryTablesInterface
+{
+    /**
+     * @param string $query
+     * @param array $args
+     * @param array $options
+     * @return string
+     *
+     * @psalm-taint-sink sql $query
+     */
+    public function queryTemporary($query, array $args = [], array $options = []);
+}
+
 namespace Drupal\Core\Database\Query;
 
 interface ConditionInterface
@@ -55,6 +78,16 @@ interface ConditionInterface
      * @psalm-taint-sink sql $snippet
      */
     public function where($snippet, $args = []);
+}
+
+interface ExtendableInterface
+{
+    /**
+     * @template T of object
+     * @param class-string<T> $extender_name
+     * @return (T is ExtendableInterface ? T : ExtendableInterface)
+     */
+    public function extend($extender_name);
 }
 
 interface SelectInterface extends ConditionInterface, AlterableInterface, ExtendableInterface, PlaceholderInterface
@@ -161,4 +194,23 @@ class Merge extends Query implements ConditionInterface
      * @psalm-taint-sink sql $expression
      */
     public function expression($field, $expression, ?array $arguments = NULL) {}
+}
+
+// @todo-by 2027-06-01 remove PagerSelectExtender if core has `@return $this`: https://github.com/psalm/psalm-plugin-drupal/issues/107
+// The constructor is here for the same reason as in Update
+class PagerSelectExtender extends SelectExtender
+{
+    public function __construct(SelectInterface $query, \Drupal\Core\Database\Connection $connection) {}
+
+    /**
+     * @param int|false $limit
+     * @return $this
+     */
+    public function limit($limit = 10) {}
+
+    /**
+     * @param int $element
+     * @return $this
+     */
+    public function element($element) {}
 }

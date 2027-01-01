@@ -12,6 +12,10 @@ services:
   example.report_alias: '@example.report'
   acme.report:
     class: Acme\Report\Report
+  example.cart:
+    class: Drupal\example\LazyBuilder\CartBuilder
+  example.cart_alias: '@example.cart'
+  Drupal\example\LazyBuilder\CartBuilderInterface: '@example.cart'
   example.name_subscriber:
     class: Drupal\example\EventSubscriber\NameSubscriber
     tags:

@@ -16,6 +16,7 @@ use PhpParser\Node\Expr\MethodCall;
 use PhpParser\Node\Expr\StaticCall;
 use PhpParser\Node\Identifier;
 use PhpParser\Node\Name;
+use PhpParser\Node\Scalar\Int_;
 use PhpParser\Node\Scalar\String_;
 use PhpParser\Node\Stmt\Class_;
 use PhpParser\NodeFinder;
@@ -29,6 +30,9 @@ use PhpParser\ParserFactory;
  */
 final class DefinitionFile
 {
+    /** A part of an annotation in braces or parentheses, with the parts in it. Those in a string do not count. */
+    private const BLOCK = '([{(](?:"[^"]*"|[^{}()"]++|(?-1))*+[})])';
+
     private function __construct(
         private readonly Class_ $class,
         public readonly string $name,
@@ -79,24 +83,65 @@ final class DefinitionFile
      */
     public function get(string $definition, string ...$path): ?string
     {
+        $key = \array_pop($path);
+
+        return $key === null ? null : $this->readArray($definition, $path)[0][$key] ?? null;
+    }
+
+    /**
+     * The items of an array in the definition, null for a value that is neither a string nor the name of a class
+     *
+     * @return array<string, string|null>|null null if the array is written but cannot be read in full
+     */
+    public function getItems(string $definition, string ...$path): ?array
+    {
+        [$items, $is_complete] = $this->readArray($definition, $path);
+
+        return $is_complete ? $items : null;
+    }
+
+    /**
+     * @param array<string> $path
+     * @return array{array<string, string|null>, bool} the items with a readable key, and whether these are all
+     */
+    private function readArray(string $definition, array $path): array
+    {
         $value = $this->getArguments($definition);
         if ($value !== null) {
             foreach ($path as $key) {
                 $value = $value instanceof Array_ ? self::getItem($value, $key) : null;
             }
 
-            return self::getString($value);
+            if (!$value instanceof Array_) {
+                return [[], $value === null];
+            }
+
+            $items = [];
+            $is_complete = true;
+            foreach ($value->items as $item) {
+                $key = self::getString($item->key);
+                if ($key !== null) {
+                    $items[$key] = self::getString($item->value);
+                } elseif (($item->key !== null && !$item->key instanceof Int_) || $item->unpack) {
+                    $is_complete = false;
+                }
+            }
+
+            return [$items, $is_complete];
         }
 
-        $annotation = $this->getAnnotation($definition);
-        $last = \array_pop($path);
+        $value = $this->getAnnotation($definition);
         foreach ($path as $key) {
-            $annotation = self::match($key, '\{((?:[^{}]|\{[^{}]*\})*)\}', $annotation);
+            $value = self::parse($value)[0][$key] ?? null;
         }
 
-        $value = $last === null ? null : self::match($last, '"([^"]*)"', $annotation);
+        [$items, $is_complete] = self::parse($value);
+        $strings = \array_map(
+            static fn(string $item): ?string => \str_starts_with($item, '"') ? \ltrim(\substr($item, 1, -1), '\\') : null,
+            $items,
+        );
 
-        return $value === null ? null : \ltrim($value, '\\');
+        return [$strings, $is_complete];
     }
 
     /**
@@ -186,21 +231,53 @@ final class DefinitionFile
 
     private function getAnnotation(string $definition): ?string
     {
-        $comment = $this->class->getDocComment()?->getText() ?? '';
+        // Without the stars of the lines, which may stand between any two tokens
+        $comment = \preg_replace('/^\s*\*/m', '', $this->class->getDocComment()?->getText() ?? '') ?? '';
 
-        return \preg_match('/^\s*\*\s*@' . \preg_quote($definition, '/') . '\((.*)\)/ms', $comment, $matches) === 1
-            ? $matches[1]
-            : null;
+        $pattern = '/^\s*@' . \preg_quote($definition, '/') . '(?=\()' . self::BLOCK . '/m';
+
+        return \preg_match($pattern, $comment, $matches) === 1 ? $matches[1] : null;
     }
 
     /**
-     * The value of a key in the text of an annotation, in the form that the pattern describes
+     * The items of an annotation or of an array in it, as they are written. A nested array or annotation is read as
+     * a whole, so its keys stay in it.
+     *
+     * @param string|null $value the value as written, with its braces or parentheses, or null if it is absent
+     * @return array{array<string, string>, bool} key => a string or a block, or '' for any other value, and whether
+     *                                            these are all items
      */
-    private static function match(string $key, string $value, ?string $annotation): ?string
+    private static function parse(?string $value): array
     {
-        $pattern = '/(?:^|[\s,{(*])"?' . \preg_quote($key, '/') . '"?\s*=\s*' . $value . '/';
+        if ($value === null || $value === '' || $value[0] === '"') {
+            return [[], $value === null];
+        }
 
-        return $annotation !== null && \preg_match($pattern, $annotation, $matches) === 1 ? $matches[1] : null;
+        // Every string is matched as a whole, so nothing in it is taken for a key
+        \preg_match_all(
+            '/(?:"([^"]*)"|((?:[\w\\\\-]|::)++))(\s*(?:=|:(?!:))\s*("[^"]*"|' . self::BLOCK . ')?)?|(?5)/',
+            \substr($value, 1, -1),
+            $matches,
+            \PREG_SET_ORDER | \PREG_UNMATCHED_AS_NULL,
+        );
+
+        $items = [];
+        $is_complete = true;
+        foreach ($matches as $match) {
+            $key = $match[1] ?? $match[2] ?? null;
+            if ($key === null || !isset($match[3])) {
+                continue;
+            }
+
+            // An unquoted key of an array is a constant, unless it is a number
+            if (isset($match[2]) && $value[0] === '{' && !\is_numeric($match[2])) {
+                $is_complete = false;
+            } else {
+                $items[$key] = $match[4] ?? '';
+            }
+        }
+
+        return [$items, $is_complete];
     }
 
     private static function getItem(Array_ $array, string $key): ?Expr

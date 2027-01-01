@@ -13,17 +13,30 @@ use Drupal\Core\Field\BaseFieldDefinition;
  *
  * @ContentEntityType(
  *   id = "example",
- *   label = @Translation("Example"),
+ *   label = @Translation("Example :)", id = "nested"),
  *   handlers = {
- *     "form" = {
+ *     "form" =
+ *     {
  *       "default" = "Drupal\Core\Entity\ContentEntityForm",
+ *       1 = "Drupal\Core\Entity\ContentEntityForm",
+ *       "access" = "Drupal\example\Bare",
+ *       "storage" = "Drupal\example\Bare",
+ *       "bare" = "Drupal\example\Bare",
+ *       "interface": "Drupal\Core\Entity\ContentEntityFormInterface",
+ *       "steps" = {"first" = {"custom" = "Drupal\Core\Entity\ContentEntityForm"}},
  *     },
+ *     "access": "Drupal\example\ExampleAccess",
+ *     "view_builder" = Drupal\example\Bare::VIEW_BUILDER,
+ *     "list_builder" = "Drupal\nope\ListBuilder",
+ *     "custom" = "Drupal\example\Bare",
  *   },
  *   entity_keys = {
  *     "id" = "eid",
  *     "uuid" = "uuid",
  *   },
  * )
+ *
+ * @OtherPlugin(id = "other")
  */
 class Example extends ContentEntityBase
 {

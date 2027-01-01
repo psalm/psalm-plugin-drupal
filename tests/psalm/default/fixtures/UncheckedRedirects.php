@@ -32,6 +32,21 @@ final class SiteRedirect extends AnyRedirect
     }
 }
 
+final class GuardedRedirect extends SecuredRedirectResponse
+{
+    #[\Override]
+    protected function isSafe($url): bool
+    {
+        /* Only the site */
+        if (UrlHelper::isExternal($url)) {
+            return FALSE;
+        }
+
+        /* All of it */
+        return TRUE;
+    }
+}
+
 final class SeeOther extends AnyRedirect
 {
     public function __construct(string $url)
@@ -95,9 +110,43 @@ function make(string $url): RedirectResponse
 
 function sentFromFactory(Request $request): RedirectResponse
 {
-    make('/node')->send();
+    $response = make('/node');
+    $response->send();
 
     return make(to($request));
+}
+
+function closureFactory(Request $request): RedirectResponse
+{
+    $make = static fn(string $url): RedirectResponse => new RedirectResponse($url);
+    $response = $make('/node');
+    $response->send();
+
+    return $make(to($request));
+}
+
+function replaced(Request $request): void
+{
+    $response = new RedirectResponse(to($request));
+    $alias = $response;
+    $alias->setTargetUrl('/node');
+    $response->send();
+
+    $response = new RedirectResponse(to($request));
+    $response->setStatusCode(303)->setTargetUrl('/node');
+    $response->send();
+}
+
+function fluent(Request $request): void
+{
+    $response = new RedirectResponse('/node');
+    $response->setTargetUrl(to($request))->send(); // error: TaintedRedirect "Detected tainted redirect target that Drupal does not check"
+
+    $response = new RedirectResponse(to($request));
+    $response->prepare($request)->send(); // error: TaintedRedirect "Detected tainted redirect target that Drupal does not check"
+
+    (new RedirectResponse(to($request)))->setStatusCode(303)->send(); // error: TaintedRedirect "Detected tainted redirect target that Drupal does not check"
+    (new RedirectResponse('/node'))->setTargetUrl(to($request))->send(); // error: TaintedRedirect "Detected tainted redirect target that Drupal does not check"
 }
 
 /** @return list<RedirectResponse> */
@@ -106,6 +155,7 @@ function secured(Request $request): array
     return [
         new ServiceRedirect(to($request)), // error: TaintedRedirect "Detected tainted redirect target that Drupal does not check"
         new SiteRedirect(to($request)),
+        new GuardedRedirect(to($request)),
         new SeeOther(to($request)),
     ];
 }
@@ -153,6 +203,11 @@ function checkedKey(Request $request, array $allowed): void
     $to = to($request);
     if (isset($allowed[$to])) {
         (new RedirectResponse($to))->send();
+    }
+
+    $listed = to($request);
+    if (\array_key_exists(array: $allowed, key: $listed)) {
+        (new RedirectResponse($listed))->send();
     }
 }
 
@@ -208,6 +263,28 @@ function sendsChecked(Request $request): void
     (new RedirectResponse(checkedInCallee($request)))->send();
 }
 
+function checkedBySubject(Request $request): void
+{
+    $to = to($request);
+    switch (onSite($to)) {
+        case true:
+            (new RedirectResponse($to))->send();
+    }
+
+    $listed = to($request);
+    match (\parse_url($listed, PHP_URL_HOST)) {
+        'example.com' => (new RedirectResponse($listed))->send(),
+        default => null,
+    };
+}
+
+function checkedTwice(Request $request): void
+{
+    if (onSite($request->query->getString("to"))) {
+        (new RedirectResponse($request->query->getString("to")))->send();
+    }
+}
+
 function noCheck(Request $request, TerminableInterface $kernel): void
 {
     $to = \trim(to($request));
@@ -217,3 +294,6 @@ function noCheck(Request $request, TerminableInterface $kernel): void
         $response->send(); // error: TaintedRedirect "Detected tainted redirect target that Drupal does not check"
     }
 }
+
+$response = new RedirectResponse(to(Request::createFromGlobals()));
+$response->send();

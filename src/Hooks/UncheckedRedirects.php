@@ -9,6 +9,7 @@ use PhpParser\Node\Expr;
 use PhpParser\Node\Expr\BinaryOp\Concat;
 use PhpParser\Node\Expr\CallLike;
 use PhpParser\Node\Expr\New_;
+use PhpParser\Node\FunctionLike;
 use PhpParser\Node\Scalar;
 use PhpParser\NodeFinder;
 use Psalm\Codebase;
@@ -46,13 +47,12 @@ final class UncheckedRedirects implements
         'symfony\component\httpfoundation\response::send' => true,
         'symfony\component\httpfoundation\response::sendheaders' => true,
     ];
+    /** A method that these classes declare returns the response it is called on */
+    private const FLUENT = '~^symfony\\\\component\\\\httpfoundation\\\\(?:redirect)?response::~i';
 
     private const MESSAGE = 'Detected tainted redirect target that Drupal does not check';
     /** The label of the URL of a response, which the object carries to send() */
     private const URL = 'URL of the redirect';
-
-    /** A body that only returns true */
-    private const ONLY_TRUE = '~\{(?:\s|(?://|\#)[^\n]*|/\*.*?\*/)*return\s+\\\\?true\s*;(?:\s|(?://|\#)[^\n]*|/\*.*?\*/)*\}\s*$~is';
 
     /** The parameters of functions that put the value somewhere in a text */
     private const INSIDE = '/^(?:sprintf#(?:[3-9]|\d\d)|vsprintf#2|implode#\d|str_replace#2|strtr#[23])$/';
@@ -115,18 +115,34 @@ final class UncheckedRedirects implements
             return;
         }
 
-        if ($method === self::SET_URL && $call->var instanceof Expr\Variable && \is_string($call->var->name)) {
-            $id = '$' . $call->var->name;
-            if (isset($context->vars_in_scope[$id])) {
-                $context->vars_in_scope[$id] = self::carryUrl($codebase, $source, $context->vars_in_scope[$id], $call);
-            }
-        } elseif (isset(self::SEND[$method]) && ($call->var instanceof Expr\Variable || $call->var instanceof New_)) {
-            // A property can get another URL in another method
-            [$class] = \explode('::', $event->getMethodId());
-            $type = $source->getNodeTypeProvider()->getType($call->var);
-            if ($type !== null && !$codebase->classExtends($class, self::SECURED)) {
+        if ($method !== self::SET_URL && !isset(self::SEND[$method])) {
+            return;
+        }
+
+        [$class] = \explode('::', $event->getMethodId());
+        $object = $call->var;
+        while ($object instanceof Expr\MethodCall && $object->name instanceof Node\Identifier
+            && \preg_match(self::FLUENT, (string) $codebase->getDeclaringMethodId($class . '::' . $object->name->name)) === 1
+        ) {
+            $object = $object->var;
+        }
+
+        // A property can get another URL in another method
+        $id = $object instanceof Expr\Variable && \is_string($object->name) ? '$' . $object->name : null;
+        $types = $source->getNodeTypeProvider();
+        $type = $object instanceof New_ ? $types->getType($object) : $context->vars_in_scope[$id ?? ''] ?? null;
+        if ($type === null) {
+            return;
+        }
+
+        if ($method !== self::SET_URL) {
+            if (!$codebase->classExtends($class, self::SECURED)) {
                 self::addSink($codebase, $source, $call, $type);
             }
+        } elseif ($id !== null) {
+            $context->vars_in_scope[$id] = self::carryUrl($codebase, $source, $type, $call);
+        } else {
+            $types->setType($object, self::carryUrl($codebase, $source, $type, $call));
         }
     }
 
@@ -143,7 +159,7 @@ final class UncheckedRedirects implements
         /** @var array<string, array{Node, string, array<string, true>, array<string, true>}> $functions */
         $functions = [];
         $last = null;
-        $sent = false;
+        $url = null;
         foreach ($issue->journey as ['location' => $location, 'label' => $label]) {
             if (\preg_match(self::INSIDE, $label) === 1) {
                 return false;
@@ -156,32 +172,33 @@ final class UncheckedRedirects implements
             $path = $location->file_path;
             [$file, $statements] = $files[$path] ??= [$codebase->getFileContents($path), $codebase->getStatementsForFile($path)];
             [$start, $end] = $location->getSelectionBounds();
-            $function = (new NodeFinder())->findFirst(
-                $statements,
-                static fn(Node $node): bool => ($node instanceof Node\Stmt\Function_ || $node instanceof Node\Stmt\ClassMethod)
-                    && $node->getStartFilePos() <= $start && $start <= $node->getEndFilePos(),
-            );
-            $key = $path . ':' . ($function?->getStartFilePos() ?? 0);
+            $function = self::getFunction($statements, $start);
+            // Code outside a function is not checked for conditions
+            if ($function === null) {
+                return false;
+            }
+
+            $key = $path . ':' . $function->getStartFilePos();
             // The object comes from another function, which can give other callers another URL
-            if ($sent && $key !== $last) {
+            if ($url !== null && $key !== $last) {
                 return false;
             }
 
             $last = $key;
             // What follows is the object, not its URL
-            if ($function !== null && !$sent) {
+            if ($url === null) {
                 $functions[$key] ??= [$function, $file, [], []];
-                $functions[$key][2][\substr($file, $start, $end - $start)] = true;
+                $functions[$key][2][\strtr(\substr($file, $start, $end - $start), '"', "'")] = true;
                 // The location of `$values['key']` is that of `$values`
-                $functions[$key][2][$label] = true;
+                $functions[$key][2][\strtr($label, '"', "'")] = true;
                 $functions[$key][3][$start . ':' . $end] = true;
+                $url = $label === self::URL ? [$function, $end] : null;
             }
-
-            $sent = $sent || $label === self::URL;
         }
 
-        // Not the URL of a response, but something else that Psalm takes for an origin of the object
-        if (!$sent) {
+        // Not the URL of a response, but something else that Psalm takes for an origin of the object, or a URL that
+        // setTargetUrl() replaces before the send, on the object or on an alias of it
+        if ($url === null || self::isReplaced($url[0], $url[1], $issue->code_location->getSelectionBounds()[1])) {
             return false;
         }
 
@@ -192,6 +209,31 @@ final class UncheckedRedirects implements
         }
 
         return null;
+    }
+
+    /** Whether the function calls setTargetUrl() after the URL and before the end of the sink */
+    private static function isReplaced(FunctionLike $function, int $url, int $sink): bool
+    {
+        return (new NodeFinder())->findFirst($function, static fn(Node $node): bool
+            => ($node instanceof Expr\MethodCall || $node instanceof Expr\NullsafeMethodCall)
+                && $node->name instanceof Node\Identifier && $node->name->toLowerString() === 'settargeturl'
+                && $node->name->getStartFilePos() >= $url && $node->getEndFilePos() < $sink) !== null;
+    }
+
+    /**
+     * The innermost function, method, closure or arrow function around the position
+     *
+     * @param array<Node\Stmt> $statements
+     */
+    private static function getFunction(array $statements, int $position): ?FunctionLike
+    {
+        $around = \array_filter(
+            (new NodeFinder())->findInstanceOf($statements, FunctionLike::class),
+            static fn(FunctionLike $node): bool
+                => $node->getStartFilePos() <= $position && $position <= $node->getEndFilePos(),
+        );
+
+        return \array_pop($around);
     }
 
     /**
@@ -219,6 +261,8 @@ final class UncheckedRedirects implements
                 $node instanceof Node\Stmt\ElseIf_,
                 $node instanceof Node\Stmt\While_,
                 $node instanceof Node\Stmt\Do_,
+                $node instanceof Node\Stmt\Switch_,
+                $node instanceof Expr\Match_,
                 $node instanceof Expr\Ternary => [$node->cond],
                 $node instanceof Node\Stmt\Case_ => $node->cond === null ? [] : [$node->cond],
                 $node instanceof Node\MatchArm => $node->conds ?? [],
@@ -273,14 +317,16 @@ final class UncheckedRedirects implements
             return [];
         }
 
+        $name = $node instanceof Expr\FuncCall && $node->name instanceof Node\Name ? $node->name->toLowerString() : '';
+        if ($name === 'array_key_exists') {
+            $key = $node->getArg('key', 0);
+
+            return $key === null ? [] : [$key->value];
+        }
+
         $arguments = \array_map(static fn(Node\Arg $argument): Expr => $argument->value, \array_values($node->getArgs()));
         if ($node instanceof Expr\MethodCall || $node instanceof Expr\NullsafeMethodCall) {
             $arguments[] = $node->var; // $url->isExternal()
-        }
-
-        $name = $node instanceof Expr\FuncCall && $node->name instanceof Node\Name ? $node->name->toLowerString() : '';
-        if ($name === 'array_key_exists') {
-            return \array_slice($arguments, 0, 1);
         }
 
         return \preg_match(self::NO_CHECK, $name) === 1 ? [] : $arguments;
@@ -339,21 +385,12 @@ final class UncheckedRedirects implements
     }
 
     /**
-     * The type of the object after the call gives it its URL: one more node, which carries the URL as a redirect target
+     * The type of the object after the call gives it its URL: one more node, which carries the URL as a redirect target.
+     * What the object had stays, also the URL before setTargetUrl(), which beforeAddIssue() looks at.
      */
     private static function carryUrl(Codebase $codebase, StatementsSource $source, Union $type, CallLike $call): Union
     {
         $nodes = $type->parent_nodes;
-        // setTargetUrl() replaces the redirect target of the object. What else the object carries stays.
-        if ($call instanceof Expr\MethodCall && $nodes !== []) {
-            $rest = $codebase->getTaintNode($source, 'rest of the response', new CodeLocation($source, $call));
-            foreach ($nodes as $node) {
-                $codebase->addTaintPath($source, $node, $rest, '=', 0, TaintKind::INPUT_REDIRECT);
-            }
-
-            $nodes = [$rest->id => $rest];
-        }
-
         $url = $call->getArg('url', 0)?->value;
         $parents = $url === null ? [] : ($source->getNodeTypeProvider()->getType($url)->parent_nodes ?? []);
         if ($url !== null && $parents !== []) {
@@ -390,7 +427,19 @@ final class UncheckedRedirects implements
             ? $codebase->methods->getDeclaringMethodId(new MethodIdentifier($class, 'issafe'))
             : null;
         $location = $id === null ? null : $codebase->methods->getStorage($id)->stmt_location;
+        if ($location === null) {
+            return false;
+        }
 
-        return $location !== null && \preg_match(self::ONLY_TRUE, $location->getSelectedText()) === 1;
+        $method = self::getFunction($codebase->getStatementsForFile($location->file_path), $location->raw_file_start);
+        $body = \array_values(\array_filter(
+            $method?->getStmts() ?? [],
+            static fn(Node\Stmt $statement): bool => !$statement instanceof Node\Stmt\Nop,
+        ));
+
+        return \count($body) === 1
+            && $body[0] instanceof Node\Stmt\Return_
+            && $body[0]->expr instanceof Expr\ConstFetch
+            && $body[0]->expr->name->toLowerString() === 'true';
     }
 }

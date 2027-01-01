@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Psalm\DrupalPlugin\Hooks;
 
+use PhpParser\Node;
 use PhpParser\Node\Expr;
 use PhpParser\Node\Expr\Array_;
 use PhpParser\Node\Expr\ArrayDimFetch;
@@ -18,8 +19,10 @@ use PhpParser\Node\Name;
 use PhpParser\Node\Scalar\String_;
 use PhpParser\Node\Stmt\Expression;
 use PhpParser\Node\Stmt\Foreach_;
+use PhpParser\NodeFinder;
 use Psalm\Codebase;
 use Psalm\CodeLocation;
+use Psalm\Context;
 use Psalm\DrupalPlugin\Project;
 use Psalm\Internal\Analyzer\FunctionLikeAnalyzer;
 use Psalm\Internal\Analyzer\StatementsAnalyzer;
@@ -58,7 +61,7 @@ final class AutocompleteSinks implements AfterExpressionAnalysisInterface, After
     /** @var array<array-key, string> route => its controller */
     private static array $controllers = [];
 
-    /** @var array<string, DataFlowNode> the arrays that a loop has escaped the labels of */
+    /** @var array<string, true> the variables that a loop has escaped the labels of, by their method */
     private static array $escaped = [];
 
     public static function configure(Project $project): void
@@ -78,6 +81,8 @@ final class AutocompleteSinks implements AfterExpressionAnalysisInterface, After
             }
         } elseif ($expr instanceof Assign && self::isItem($expr->var, self::KEY)) {
             self::addSink($event, $expr->expr);
+        } elseif ($expr instanceof Assign && $expr->var instanceof ArrayDimFetch) {
+            self::forgetEscaped($event, $expr->var, $expr->expr);
         } elseif ($expr instanceof New_) {
             self::keepData($event, $expr, '__construct');
         } elseif ($expr instanceof MethodCall
@@ -98,11 +103,12 @@ final class AutocompleteSinks implements AfterExpressionAnalysisInterface, After
             return null;
         }
 
-        // Psalm does not know that such a loop replaces the label of every match: it keeps the taints of the old ones
+        // Psalm does not know that such a loop replaces the label of every match: it keeps the taints of the old ones,
+        // also through every later copy of the array. So the variable is what is escaped, not its nodes.
         // @todo-by https://github.com/vimeo/psalm/issues/10789 remove this method and $escaped once a Psalm release has a fix and composer.json requires it
         foreach ($loop->stmts as $statement) {
             if ($statement instanceof Expression && self::escapesLabel($loop, $statement->expr)) {
-                self::$escaped += $event->getContext()->vars_in_scope['$' . $loop->expr->name]->parent_nodes ?? [];
+                self::$escaped[self::getVariableKey($event->getContext(), $loop->expr->name)] = true;
             }
         }
 
@@ -122,6 +128,28 @@ final class AutocompleteSinks implements AfterExpressionAnalysisInterface, After
             : $loop->byRef && self::isSameVariable($match, $loop->valueVar);
 
         return $replaces && self::isEscape($expr->expr);
+    }
+
+    private static function getVariableKey(Context $context, string $name): string
+    {
+        return ($context->calling_method_id ?? $context->calling_function_id ?? '') . '$' . $name;
+    }
+
+    /** An item with input that is added to the array later is not escaped by the loop */
+    private static function forgetEscaped(AfterExpressionAnalysisEvent $event, ArrayDimFetch $item, Expr $assigned): void
+    {
+        // The first variable in `$matches[$key]['label']` is the array
+        $array = (new NodeFinder())->findFirstInstanceOf($item, Variable::class);
+        $value = $event->getStatementsSource()->getNodeTypeProvider()->getType($assigned);
+        if (\is_string($array?->name) && ($value->parent_nodes ?? []) !== []) {
+            unset(self::$escaped[self::getVariableKey($event->getContext(), $array->name)]);
+        }
+    }
+
+    private static function usesEscaped(Expr $expr, Context $context): bool
+    {
+        return (new NodeFinder())->findFirst($expr, static fn(Node $node): bool => $node instanceof Variable
+            && \is_string($node->name) && isset(self::$escaped[self::getVariableKey($context, $node->name)])) !== null;
     }
 
     private static function isItem(Expr $expr, string $key): bool
@@ -163,9 +191,8 @@ final class AutocompleteSinks implements AfterExpressionAnalysisInterface, After
         $types = $source->getNodeTypeProvider();
         $argument = self::getDataArgument($call);
         $data = $argument === null ? null : $types->getType($argument);
-        $parents = $data !== null && self::canBeList($data) && !self::isSpecialized($source)
-            ? \array_diff_key($data->parent_nodes, self::$escaped)
-            : [];
+        $parents = $argument !== null && $data !== null && self::canBeList($data) && !self::isSpecialized($source)
+            && !self::usesEscaped($argument, $event->getContext()) ? $data->parent_nodes : [];
         $old = $call instanceof MethodCall ? $types->getType($call->var)->parent_nodes ?? [] : [];
         // Nothing to keep, and no earlier data for setData() to replace
         if ($parents === [] && $old === []) {
@@ -178,11 +205,8 @@ final class AutocompleteSinks implements AfterExpressionAnalysisInterface, After
             return;
         }
 
-        $nodes = [];
         // The object as it was before setData(), which keeps every taint but the one of the data
-        if ($old !== []) {
-            $nodes = self::addNode($codebase, $source, $call, 'JSON response', $old, self::CARRIER);
-        }
+        $nodes = $old === [] ? [] : self::addNode($codebase, $source, $call, 'JSON response', $old, self::CARRIER);
 
         if ($argument !== null && $parents !== []) {
             // Every other taint ends here, also the carrier that the data has from an int
@@ -209,9 +233,8 @@ final class AutocompleteSinks implements AfterExpressionAnalysisInterface, After
     {
         $function = $source->getSource();
 
-        return $source instanceof StatementsAnalyzer
-            && $function instanceof FunctionLikeAnalyzer
-            && $function->getFunctionLikeStorage($source)->specialize_call;
+        return $function instanceof FunctionLikeAnalyzer
+            && $function->getFunctionLikeStorage($source instanceof StatementsAnalyzer ? $source : null)->specialize_call;
     }
 
     /**
@@ -240,9 +263,7 @@ final class AutocompleteSinks implements AfterExpressionAnalysisInterface, After
     {
         $has_array = false;
         foreach ($data->getAtomicTypes() as $atomic) {
-            if ($atomic instanceof TKeyedArray && !$atomic->is_list
-                || $atomic instanceof TArray && $atomic->type_params[0]->isString()
-            ) {
+            if ($atomic instanceof TKeyedArray ? !$atomic->is_list : $atomic instanceof TArray && $atomic->type_params[0]->isString()) {
                 return false;
             }
 

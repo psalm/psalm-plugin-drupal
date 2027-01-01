@@ -80,8 +80,14 @@ final class MatchController
     public function byReference(Request $request): JsonResponse
     {
         $matches = $this->find($request->query->getString('q'));
-        foreach ($matches as &$match) {
-            $match['label'] = Html::escape($match['label']);
+        // The branch that is skipped gives the array the taints it had before
+        if ($matches) {
+            $matches = \array_values($matches);
+            $matches = \array_slice($matches, 0, 10);
+            foreach ($matches as &$match) {
+                $match['label'] = Html::escape($match['label']);
+            }
+            unset($match);
         }
 
         return new JsonResponse($matches);
@@ -94,7 +100,10 @@ final class MatchController
             $matches[$key]['label'] = Xss::filter($match['label']);
         }
 
-        return new JsonResponse($matches);
+        // A value without input adds nothing to escape
+        $matches[] = ['label' => 'More'];
+
+        return new JsonResponse(\array_values($matches));
     }
 
     // The loop escapes what the array has then, not a later match
@@ -137,7 +146,7 @@ final class MatchController
         return new JsonResponse([['label' => $label]]);
     }
 
-    /** @return list<array{label: string}> */
+    /** @return array<int, array{label: string}> */
     private function find(string $text): array
     {
         return [['label' => $text]];

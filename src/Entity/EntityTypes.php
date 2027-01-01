@@ -12,8 +12,19 @@ use Psalm\DrupalPlugin\Project;
  */
 final class EntityTypes
 {
-    private const SQL_STORAGE = 'Drupal\Core\Entity\Sql\SqlContentEntityStorage';
-    private const CONFIG_STORAGE = 'Drupal\Core\Config\Entity\ConfigEntityStorage';
+    private const ACCESS_HANDLER = 'Drupal\Core\Entity\EntityAccessControlHandler';
+
+    /** The handlers that core gives a type which does not write them */
+    private const CONTENT_HANDLERS = [
+        'access' => self::ACCESS_HANDLER,
+        'storage' => 'Drupal\Core\Entity\Sql\SqlContentEntityStorage',
+        'view_builder' => 'Drupal\Core\Entity\EntityViewBuilder',
+    ];
+    private const CONFIG_HANDLERS = [
+        'access' => self::ACCESS_HANDLER,
+        'storage' => 'Drupal\Core\Config\Entity\ConfigEntityStorage',
+    ];
+
     private const LIST_CLASS = 'Drupal\Core\Field\FieldItemList';
 
     /** The fields that ContentEntityBase and the traits for owners and published entities define for an entity key */
@@ -129,8 +140,9 @@ final class EntityTypes
     {
         $classes = [];
         foreach ($this->types as $type) {
-            $classes[$type->class] = $type->class;
-            $classes[$type->storage] = $type->storage;
+            foreach ([$type->class, ...\array_values($type->handlers), ...\array_values($type->forms)] as $class) {
+                $classes[$class] = $class;
+            }
         }
 
         foreach ($this->field_types as $type) {
@@ -153,11 +165,18 @@ final class EntityTypes
             return null;
         }
 
+        // A written handler that cannot be read is null, which keeps the default away. If the array cannot be read
+        // in full, any handler may be written in it, so the type gets none.
+        $written = $file->getItems($definition, 'handlers');
+        $handlers = $written === null ? [] : $written + ($is_content ? self::CONTENT_HANDLERS : self::CONFIG_HANDLERS);
+        $forms = $written === null ? [] : $file->getItems($definition, 'handlers', 'form') ?? [];
+
         return new EntityType(
             $id,
             $file->name,
             $file->getInterfaces(),
-            $file->get($definition, 'handlers', 'storage') ?? ($is_content ? self::SQL_STORAGE : self::CONFIG_STORAGE),
+            \array_filter($handlers, \is_string(...)),
+            \array_filter($forms, \is_string(...)),
             $is_content
                 ? \array_replace(
                     $configured[$id] ?? [],

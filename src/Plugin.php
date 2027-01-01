@@ -43,7 +43,7 @@ final class Plugin implements
         Hooks\PlaceholderTaints::class,
         Hooks\CallbackReferences::class,
         Hooks\UsedByDrupal::class,
-        Hooks\EntityStorageTypes::class,
+        Hooks\EntityHandlerTypes::class,
         Hooks\EntityQueries::class,
         Hooks\EntityFieldTypes::class,
         Hooks\ConfigTypes::class,
@@ -108,7 +108,7 @@ final class Plugin implements
         Hooks\RouteParameterTaints::configure($project);
         Hooks\FormValueTaints::configure($project);
         Hooks\UsedByDrupal::configure($project);
-        Hooks\EntityStorageTypes::configure($entity_types);
+        Hooks\EntityHandlerTypes::configure($entity_types);
         Hooks\EntityFieldTypes::configure($entity_types, $registration->codebase);
         Hooks\AssertedResults::configure($entity_types);
         Hooks\ConfigTypes::configure(new ConfigSchema($project));

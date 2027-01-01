@@ -6,7 +6,7 @@ This page lists what Psalm with this plugin misses or gets wrong.
 
 - The release packages of Drupal 12 contain no tests, so Psalm does not know base classes such as `KernelTestBase`. It does if Composer installs core from source: run `composer config preferred-install.drupal/core source`, then `composer reinstall drupal/core`. See [the change record](https://www.drupal.org/node/3618953).
 - Fields that a module adds in `hook_entity_base_field_info()` are `mixed`, and so is every other unknown property of an entity. A misspelled field is not reported.
-- `hook_entity_type_alter()` and service providers can replace a class. The plugin gives the class of the definition.
+- `hook_entity_type_alter()` and service providers can replace a class. The plugin gives the class of the definition. If a hook adds a handler or form that the definition does not name, you get the default class of core, or the declared type if core has no default.
 - `getLinkTemplate('edit-form')` stays `string|false` after the check, because Psalm does not track a literal name with a separator such as `-`.
 - A comparison of `id()` with `null` can be wrongly reported as impossible when the result of `isNew()` was saved in a variable before the entity changed, or when a configuration entity was made with `new` and not with `create()`.
 - The result of an entity query stays `array<int|string, string>|int` if other code may call `count()` on the query, for example after you pass it to a function or keep it in a property. For a parameter with the type `QueryInterface` it stays `array|int`, as Drupal declares it. A call of `count()` in the same function makes it an `int`.

@@ -237,10 +237,9 @@ final class DefinitionFile
                 $replaced[$property] ??= $is_read && $is_known;
             }
 
-            // Without the name of the property, or with a method in a variable or in another case, it can be any property
-            $is_known = $is_known && ($is_property
-                ? $property !== null
-                : $method !== '' && !\str_ends_with(\strtolower($method), 'propertyconstraints'));
+            // Any other method that can change the constraints of a property, or that leaves the definition, is not read
+            $is_known = $is_known && ($property !== null
+                || \preg_match('/^(?:set|add)(?!PropertyConstraints|ItemDefinition)/i', $method) === 1);
         }
 
         return $restricted;

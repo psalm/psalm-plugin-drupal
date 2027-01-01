@@ -52,6 +52,21 @@ class Request
     public function getContent(bool $asResource = false) {}
 }
 
+class ResponseHeaderBag extends HeaderBag
+{
+    // @todo-by https://github.com/vimeo/psalm/issues/19091 remove the constructor: without it, Psalm reports no unset property of a subclass that has none
+    public function __construct(array $headers = []) {}
+
+    /**
+     * The server sets the headers of a response, but without the header get() returns the default.
+     *
+     * @psalm-taint-source none
+     * @psalm-taint-specialize
+     * @psalm-flow ($default) -> return
+     */
+    public function get(string $key, ?string $default = null): ?string {}
+}
+
 class Response
 {
     /**

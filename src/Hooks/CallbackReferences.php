@@ -9,6 +9,7 @@ use PhpParser\Node\Expr\Array_;
 use PhpParser\Node\Expr\Assign;
 use PhpParser\Node\Expr\BinaryOp\Concat;
 use PhpParser\Node\Expr\ClassConstFetch;
+use PhpParser\Node\Expr\List_;
 use PhpParser\Node\Expr\MethodCall;
 use PhpParser\Node\Expr\Variable;
 use PhpParser\Node\Identifier;
@@ -16,11 +17,15 @@ use PhpParser\Node\Name;
 use PhpParser\Node\Scalar;
 use PhpParser\Node\Scalar\Int_;
 use PhpParser\Node\Scalar\String_;
+use PhpParser\Node\Stmt\Foreach_;
+use PhpParser\NodeFinder;
 use Psalm\Codebase;
 use Psalm\CodeLocation;
 use Psalm\DrupalPlugin\Project;
 use Psalm\Plugin\EventHandler\AfterExpressionAnalysisInterface;
+use Psalm\Plugin\EventHandler\BeforeStatementAnalysisInterface;
 use Psalm\Plugin\EventHandler\Event\AfterExpressionAnalysisEvent;
+use Psalm\Plugin\EventHandler\Event\BeforeStatementAnalysisEvent;
 use Psalm\Type\Atomic\TClassString;
 use Psalm\Type\Atomic\TDependentGetClass;
 use Psalm\Type\Atomic\TLiteralClassString;
@@ -33,19 +38,30 @@ use Psalm\Type\Union;
  * `'#process' => [[static::class, 'processFoo']]`. Psalm only sees an array of strings, so the method looks unused.
  * The same for `'service.id:method'` and `static::class . ':method'`, which Drupal's class resolver creates.
  */
-final class CallbackReferences implements AfterExpressionAnalysisInterface
+final class CallbackReferences implements AfterExpressionAnalysisInterface, BeforeStatementAnalysisInterface
 {
     /** A class of Drupal as a string */
     private const CLASS_NAME = '/^\\\\?(Drupal(?:\\\\\w+){2,})$/D';
 
     private static ?Project $project = null;
 
-    /** @var array<string, array{string|null, string|null}> variable => the method that set it, the service it defines */
+    /** @var array<string, array{string, string|null}> variable => the function that set it, the service it defines */
     private static array $definitions = [];
 
     public static function configure(Project $project): void
     {
         self::$project = $project;
+    }
+
+    #[\Override]
+    public static function beforeStatementAnalysis(BeforeStatementAnalysisEvent $event): ?bool
+    {
+        $statement = $event->getStmt();
+        if ($statement instanceof Foreach_) {
+            self::forget($statement->valueVar);
+        }
+
+        return null;
     }
 
     #[\Override]
@@ -75,7 +91,14 @@ final class CallbackReferences implements AfterExpressionAnalysisInterface
 
         if ($expr instanceof Assign && $expr->var instanceof Variable && \is_string($expr->var->name)) {
             $id = self::getDefinitionId($event, $expr->expr);
-            self::$definitions[$expr->var->name] = [$event->getContext()->calling_method_id, $id];
+            self::$definitions[$expr->var->name] = [self::getScope($event), $id];
+
+            return null;
+        }
+
+        // [$first, $second] = ...
+        if ($expr instanceof Assign && ($expr->var instanceof Array_ || $expr->var instanceof List_)) {
+            self::forget($expr->var);
 
             return null;
         }
@@ -203,9 +226,27 @@ final class CallbackReferences implements AfterExpressionAnalysisInterface
             return self::getFirstArgument($expr, 'getdefinition') ?? self::getDefinitionId($event, $expr->var);
         }
 
-        [$method, $id] = $expr instanceof Variable && \is_string($expr->name) ? self::$definitions[$expr->name] ?? null : null;
+        [$scope, $id] = $expr instanceof Variable && \is_string($expr->name) ? self::$definitions[$expr->name] ?? null : null;
 
-        return $method === $event->getContext()->calling_method_id ? $id : null;
+        return $scope === self::getScope($event) ? $id : null;
+    }
+
+    /** The method, the function or the file that the code is in */
+    private static function getScope(AfterExpressionAnalysisEvent $event): string
+    {
+        $context = $event->getContext();
+
+        return $context->calling_method_id ?? $context->calling_function_id ?? $event->getStatementsSource()->getFilePath();
+    }
+
+    /** What the variables of a loop or a list get is not known */
+    private static function forget(Expr $target): void
+    {
+        foreach ((new NodeFinder())->findInstanceOf($target, Variable::class) as $variable) {
+            if (\is_string($variable->name)) {
+                unset(self::$definitions[$variable->name]);
+            }
+        }
     }
 
     /** The literal string that a call of this method gets first */

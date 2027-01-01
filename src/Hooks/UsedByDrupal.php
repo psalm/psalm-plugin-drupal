@@ -49,6 +49,13 @@ final class UsedByDrupal implements AfterCodebasePopulatedInterface
         'Drupal\Core\Plugin\Context\ContextProviderInterface::getAvailableContexts',
     ];
 
+    // @todo-by 2027-06-01 remove these if core is fixed: https://github.com/psalm/psalm-plugin-drupal/issues/147
+    /** Core calls these on a value whose type it declares wrongly or not at all */
+    private const ON_WRONG_TYPES = [
+        'Drupal\Core\Asset\AssetCollectionGroupOptimizerInterface::optimizeGroup',
+        'Drupal\jsonapi\Query\Sort::fields',
+    ];
+
     private const HOOK = 'drupal\core\hook\attribute\hook';
     private const COMMAND = 'symfony\component\console\attribute\ascommand';
     private const ROUTE = 'symfony\component\routing\attribute\route';
@@ -132,7 +139,7 @@ final class UsedByDrupal implements AfterCodebasePopulatedInterface
         }
 
         if ($core !== null && $is_core_analyzed) {
-            foreach (self::ON_TAGGED_SERVICES as $method) {
+            foreach ([...self::ON_TAGGED_SERVICES, ...self::ON_WRONG_TYPES] as $method) {
                 $codebase->methodExists($method, source_file_path: $core . '/core.services.yml');
             }
         }

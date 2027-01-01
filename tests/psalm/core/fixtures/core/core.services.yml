@@ -11,3 +11,5 @@ services:
     class: Drupal\Core\Plugin\Context\ContextProviderInterface
   guest.constraint:
     class: Drupal\Core\Validation\GuestConstraint
+  guest.optimizer:
+    class: Drupal\Core\Asset\AssetCollectionGroupOptimizerInterface

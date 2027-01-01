@@ -151,99 +151,36 @@ namespace Drupal\example\Hook {
 
     interface Inserter
     {
-        /**
-         * @param \Drupal\node\NodeInterface $entity
-         */
-        public function insertNode($entity): void;
+        public function insert($entity); // error: MissingParamType, MissingReturnType
     }
 
-    /** The interface declares the types */
-    final class InterfaceHooks implements Inserter
+    abstract class UpdaterBase
+    {
+        abstract public function update($entity); // error: MissingParamType, MissingReturnType
+    }
+
+    abstract class DeleterBase extends UpdaterBase
+    {
+        public function delete($entity) {} // error: MissingParamType, MissingReturnType
+    }
+
+    /** The methods have to fit those of the interface, the grandparent and the parent */
+    final class OverridingHooks extends DeleterBase implements Inserter
     {
         #[Hook('entity_insert')]
-        public function insertNode($entity): void
+        public function insert($entity) {} // error: MissingParamType, MissingReturnType
+
+        #[Hook('entity_update')]
+        public function update($entity) {} // error: MissingParamType, MissingReturnType
+
+        #[Hook('entity_delete')]
+        public function delete($entity) {} // error: MissingParamType, MissingReturnType
+
+        #[Hook('entity_create')]
+        public function create($entity)
         {
-            assertType('\Drupal\node\NodeInterface', $entity);
+            assertType('\Drupal\Core\Entity\EntityInterface', $entity);
         }
-    }
-
-    abstract class DocumentedBase
-    {
-        /**
-         * @return array<string, string>
-         */
-        abstract public function info($route_name); // error: MissingParamType
-    }
-
-    /** The parent declares a type of the result, but none of the parameter */
-    final class DocumentedHooks extends DocumentedBase
-    {
-        #[Hook('help')]
-        public function info($route_name) // error: InvalidReturnType
-        {
-            assertType('string', $route_name);
-
-            return ['a' => 1]; // error: InvalidReturnStatement
-        }
-    }
-
-    interface Counter
-    {
-        /**
-         * @return int
-         */
-        public function count();
-    }
-
-    final class CounterHooks implements Counter
-    {
-        #[Hook('help')]
-        public function count() // error: InvalidReturnType
-        {
-            return 'text'; // error: InvalidReturnStatement
-        }
-    }
-
-    interface Themer
-    {
-        /**
-         * @param array $existing
-         */
-        public function theme($existing); // error: MissingReturnType
-    }
-
-    /** The interface documents only the parameter */
-    final class ThemerHooks implements Themer
-    {
-        #[Hook('theme')]
-        public function theme($existing) // error: InvalidReturnType
-        {
-            return 5; // error: InvalidReturnStatement
-        }
-    }
-
-    abstract class FallibleBase
-    {
-        /**
-         * @return array<string, string>|false
-         */
-        abstract public function read();
-    }
-
-    final class FallibleHooks extends FallibleBase
-    {
-        #[Hook('theme')]
-        public function read()
-        {
-            return random_int(0, 1) === 1 ? ['a' => 'b'] : false;
-        }
-    }
-
-    function callFallible(FallibleHooks $hooks): string
-    {
-        $value = $hooks->read();
-
-        return $value === false ? '' : implode('', $value);
     }
 
     abstract class SharedHooks

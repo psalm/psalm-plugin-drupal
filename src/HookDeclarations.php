@@ -10,8 +10,6 @@ use Psalm\Internal\Provider\ClassLikeStorageProvider;
 use Psalm\Storage\FunctionLikeParameter;
 use Psalm\Storage\FunctionStorage;
 use Psalm\Type;
-use Psalm\Type\Atomic\TClassConstant;
-use Psalm\Type\Atomic\TLiteralClassString;
 use Psalm\Type\Atomic\TNamedObject;
 use Psalm\Type\TypeNode;
 use Psalm\Type\TypeVisitor;
@@ -245,13 +243,7 @@ final class HookDeclarations
             #[\Override]
             protected function enterNode(TypeNode $type): ?int
             {
-                $class = match (true) {
-                    $type instanceof TNamedObject, $type instanceof TLiteralClassString => $type->value,
-                    $type instanceof TClassConstant => $type->fq_classlike_name,
-                    default => null,
-                };
-
-                return $class !== null && !$this->classes->has($class) ? self::STOP_TRAVERSAL : null;
+                return $type instanceof TNamedObject && !$this->classes->has($type->value) ? self::STOP_TRAVERSAL : null;
             }
         };
 

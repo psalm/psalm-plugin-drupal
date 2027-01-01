@@ -1,5 +1,0 @@
-<?php
-
-function example_runtime(): int {
-  return 1;
-}

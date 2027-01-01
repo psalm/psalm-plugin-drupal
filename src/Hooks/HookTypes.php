@@ -52,13 +52,8 @@ final class HookTypes implements AfterCodebasePopulatedInterface, BeforeAddIssue
         }
 
         self::$filled = new \WeakMap();
-        if (self::$project === null || self::$entity_types === null) {
-            return;
-        }
-
-        self::removeApiFunctions($codebase, self::$project->getApiFiles());
         // Psalter writes the types that are missing
-        if ($codebase->alter_code) {
+        if (self::$project === null || self::$entity_types === null || $codebase->alter_code) {
             return;
         }
 
@@ -85,21 +80,15 @@ final class HookTypes implements AfterCodebasePopulatedInterface, BeforeAddIssue
             }
 
             foreach ($methods as $name => $hooks) {
-                // Other classes share the method of a trait or a parent, and the method of a subclass has to fit
+                // Null for a method of a trait or a parent, which other classes share
                 $method = $storage->methods[$name] ?? null;
-                if ($method?->overridden_somewhere !== false || !UsedByDrupal::isPublic($codebase, $storage, $name)) {
-                    continue;
+                // A method that overrides another one, or is overridden, has to fit that one
+                if ($method?->overridden_somewhere === false
+                    && ($storage->overridden_method_ids[$name] ?? []) === []
+                    && UsedByDrupal::isPublic($codebase, $storage, $name)
+                ) {
+                    self::fill($codebase, $returning, $method, $declarations->getTypes($hooks));
                 }
-
-                $types = $declarations->getTypes($hooks);
-                foreach ($storage->overridden_method_ids[$name] ?? [] as $id) {
-                    // Psalm takes the return type of the parent or the interface
-                    if ($codebase->methods->hasStorage($id) && $codebase->methods->getStorage($id)->return_type !== null) {
-                        unset($types['return']);
-                    }
-                }
-
-                self::fill($codebase, $returning, $method, $types);
             }
         }
     }
@@ -124,29 +113,6 @@ final class HookTypes implements AfterCodebasePopulatedInterface, BeforeAddIssue
         }
 
         return null;
-    }
-
-    /**
-     * Drupal does not load the *.api.php files, so no code can call their functions
-     *
-     * @param list<string> $paths
-     */
-    private static function removeApiFunctions(Codebase $codebase, array $paths): void
-    {
-        $files = $codebase->file_storage_provider->getAll();
-        $api_files = \array_intersect_key($files, \array_flip(\array_map(\strtolower(...), $paths)));
-        $functions = [];
-        foreach ($api_files as $file) {
-            $codebase->functions->removeGlobalFunctionsOfFile($file);
-            $functions += $file->functions;
-        }
-
-        // Of several functions with one name Psalm knows only the first, which hid the one that Drupal loads
-        foreach (\array_diff_key($files, $api_files) as $file) {
-            foreach (\array_intersect_key($file->functions, $functions) as $name => $function) {
-                $codebase->functions->addGlobalFunctionOfCode($name, $function, $file->file_path, $codebase);
-            }
-        }
     }
 
     /**

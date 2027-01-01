@@ -66,8 +66,3 @@ function unproven_field_purge_field_storage($field_storage) // error: MissingPar
 function unproven_example_disputed_missing($thing, $name) // error: MissingParamType "$thing", MissingParamType "$name", MissingReturnType
 {
 }
-
-/** Implements hook_example_missing_constant(). The classes are not installed. */
-function unproven_example_missing_constant($flag, $class, $name) // error: MissingParamType "$flag", MissingParamType "$class", MissingParamType "$name"
-{
-}

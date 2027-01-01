@@ -138,20 +138,3 @@ function hook_example_page_ACTION($a): void {
  */
 function hook_example_disputed_missing($thing, $name): void {
 }
-
-/**
- * Names classes of a module that is not installed in other ways.
- *
- * @param \Drupal\missing\Thing::FLAG $flag
- * @param class-string<\Drupal\missing\Thing> $class
- * @param \Drupal\missing\Thing::class $name
- */
-function hook_example_missing_constant($flag, $class, $name): void {
-}
-
-/**
- * A function of example.module.
- */
-function example_runtime(): string {
-  return '';
-}

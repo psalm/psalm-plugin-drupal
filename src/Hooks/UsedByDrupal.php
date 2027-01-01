@@ -78,29 +78,35 @@ final class UsedByDrupal implements AfterCodebasePopulatedInterface
     public static function afterCodebasePopulated(AfterCodebasePopulatedEvent $event): void
     {
         $codebase = $event->getCodebase();
-        $core = self::$project->core ?? null;
-        foreach (self::$project->extensions ?? [] as $directory) {
-            // Core names no class of another module. The project may only be the src directory of a module.
-            if ($core !== null && \str_starts_with($directory, $core . '/')) {
-                continue;
-            }
-
-            foreach (Project::glob($directory . '/*.yml') as $file) {
-                self::referenceNamedClasses($codebase, self::IN_YAML, $file, $file);
-            }
-        }
-
-        // Not found in the text above: the class of `service:method` is in another file
+        // Not found in the text below: the class of `service:method` is in another file
         foreach (self::$project?->getRouteMethods() ?? [] as $file => $methods) {
             foreach ($methods as $method) {
                 $codebase->methodExists($method, source_file_path: $file);
             }
         }
 
+        $core = self::$project->core ?? null;
+        // Real paths, with the separator of the system
+        $is_in_core = static fn(string $path): bool => $core !== null
+            && \str_starts_with($path . \DIRECTORY_SEPARATOR, $core . \DIRECTORY_SEPARATOR);
+        $is_core_analyzed = false;
         foreach ($codebase->classlike_storage_provider->getAll() as $storage) {
             $file = $storage->location?->file_path;
             if ($file !== null && $codebase->config->isInProjectDirs($file)) {
                 self::referenceClass($codebase, $storage, $file);
+                $is_core_analyzed = $is_core_analyzed || $is_in_core($file);
+            }
+        }
+
+        foreach ([...($core === null ? [] : [$core]), ...\array_values(self::$project->extensions ?? [])] as $directory) {
+            // Core names no class of another project, but its modules name classes of each other. The project may only
+            // be the src directory of a module, without its YAML files.
+            if (!$is_core_analyzed && $is_in_core($directory)) {
+                continue;
+            }
+
+            foreach (Project::glob($directory . '/*.yml') as $file) {
+                self::referenceNamedClasses($codebase, self::IN_YAML, $file, $file);
             }
         }
     }
@@ -172,6 +178,12 @@ final class UsedByDrupal implements AfterCodebasePopulatedInterface
         $namespace = \explode('\\', $storage->name);
         $extension = $namespace[1] ?? '';
         $info = self::$project->extensions[$extension] ?? null;
+        $core = self::$project->core ?? null;
+        // Drupal discovers nothing by its place in this namespace
+        if ($namespace[0] === 'Drupal' && $extension === 'Core' && $core !== null) {
+            self::referenceSubscriber($codebase, $storage, $core . '/core.services.yml');
+        }
+
         if ($namespace[0] !== 'Drupal' || $info === null) {
             return;
         }
@@ -232,7 +244,11 @@ final class UsedByDrupal implements AfterCodebasePopulatedInterface
         }
 
         self::referenceProperties($codebase, $storage, $file, $info);
+        self::referenceSubscriber($codebase, $storage, $info);
+    }
 
+    private static function referenceSubscriber(Codebase $codebase, ClassLikeStorage $storage, string $info): void
+    {
         if (!isset($storage->class_implements[self::SUBSCRIBER])) {
             return;
         }

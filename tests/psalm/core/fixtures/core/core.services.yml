@@ -1,0 +1,7 @@
+services:
+  guestbook_logger:
+    class: Drupal\guestbook\Logger
+  guest_subscriber:
+    class: Drupal\Core\EventSubscriber\GuestSubscriber
+  guest_logger:
+    class: Drupal\Core\EventSubscriber\GuestLogger

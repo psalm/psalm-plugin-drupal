@@ -14,7 +14,9 @@ use Psalm\Plugin\EventHandler\AfterCodebasePopulatedInterface;
 use Psalm\Plugin\EventHandler\BeforeAddIssueInterface;
 use Psalm\Plugin\EventHandler\Event\AfterCodebasePopulatedEvent;
 use Psalm\Plugin\EventHandler\Event\BeforeAddIssueEvent;
+use Psalm\Storage\FunctionLikeParameter;
 use Psalm\Storage\FunctionLikeStorage;
+use Psalm\Storage\MethodStorage;
 use Psalm\Type;
 use Psalm\Type\Union;
 
@@ -24,11 +26,15 @@ use Psalm\Type\Union;
  */
 final class HookTypes implements AfterCodebasePopulatedInterface, BeforeAddIssueInterface
 {
-    /** In the metadata of a function whose return type is from here */
-    private const FILLED = 'drupal_hook_return_type';
-
     private static ?Project $project = null;
     private static ?EntityTypes $entity_types = null;
+
+    /**
+     * The functions with types from here => their own parameters and return type
+     *
+     * @var \WeakMap<FunctionLikeStorage, array{list<FunctionLikeParameter>, ?Union}>|null
+     */
+    private static ?\WeakMap $filled = null;
 
     public static function configure(Project $project, EntityTypes $entity_types): void
     {
@@ -40,8 +46,20 @@ final class HookTypes implements AfterCodebasePopulatedInterface, BeforeAddIssue
     public static function afterCodebasePopulated(AfterCodebasePopulatedEvent $event): void
     {
         $codebase = $event->getCodebase();
+        // A session of the MCP server keeps the functions of the files that did not change
+        foreach (self::$filled ?? [] as $function => [$parameters, $return]) {
+            $function->setParams($parameters);
+            $function->return_type = $return;
+        }
+
+        self::$filled = new \WeakMap();
+        if (self::$project === null || self::$entity_types === null) {
+            return;
+        }
+
+        self::removeApiFunctions($codebase, self::$project->getApiFiles());
         // Psalter writes the types that are missing
-        if (self::$project === null || self::$entity_types === null || $codebase->alter_code) {
+        if ($codebase->alter_code) {
             return;
         }
 
@@ -53,30 +71,21 @@ final class HookTypes implements AfterCodebasePopulatedInterface, BeforeAddIssue
             }
         }
 
-        // First all hooks of a method: several classes can inherit it, each with a #[Hook] of its own
-        $methods = [];
-        $hooks = [];
         foreach ($codebase->classlike_storage_provider->getAll() as $storage) {
-            if ($storage->location === null || !$codebase->config->isInProjectDirs($storage->location->file_path)) {
+            if ($storage->is_trait
+                || $storage->location === null
+                || !$codebase->config->isInProjectDirs($storage->location->file_path)
+            ) {
                 continue;
             }
 
-            foreach (UsedByDrupal::getHookMethods($codebase, $storage) as $name => $names) {
+            foreach (UsedByDrupal::getHookMethods($codebase, $storage) as $name => $hooks) {
                 $name = $name ?: '__invoke';
-                if (!UsedByDrupal::isPublic($codebase, $storage, $name)) {
-                    continue;
+                // Other classes share the method of a trait or a parent, and the method of a subclass has to fit
+                $method = $storage->methods[$name] ?? null;
+                if ($method?->overridden_somewhere === false && UsedByDrupal::isPublic($codebase, $storage, $name)) {
+                    self::fill($codebase, $returning, $method, $declarations->getTypes($hooks));
                 }
-
-                $id = (string) $storage->declaring_method_ids[$name];
-                $methods[$id] = $codebase->methods->getStorage($storage->declaring_method_ids[$name]);
-                $hooks[$id] = [...$hooks[$id] ?? [], ...$names];
-            }
-        }
-
-        foreach ($methods as $id => $method) {
-            // The method of a subclass has to fit its parent, and may have other types
-            if (!$method->overridden_somewhere) {
-                self::fill($codebase, $returning, $method, $declarations->getTypes($hooks[$id]));
             }
         }
     }
@@ -86,27 +95,44 @@ final class HookTypes implements AfterCodebasePopulatedInterface, BeforeAddIssue
     public static function beforeAddIssue(BeforeAddIssueEvent $event): ?bool
     {
         $issue = $event->getIssue();
-        $codebase = $event->getCodebase();
-        $path = $issue->code_location->file_path;
-        if (!$issue instanceof LessSpecificReturnType || !$codebase->file_storage_provider->has($path)) {
+        if (!$issue instanceof LessSpecificReturnType) {
             return null;
         }
 
-        $file = $codebase->file_storage_provider->get($path);
-        $functions = \array_values($file->functions);
-        foreach ($file->classlikes_in_file as $class) {
-            \array_push($functions, ...\array_values($codebase->classlike_storage_provider->get($class)->methods));
-        }
-
-        foreach ($functions as $function) {
-            if (isset($function->custom_metadata[self::FILLED])
-                && $function->location?->raw_file_start === $issue->code_location->raw_file_start
+        foreach (self::$filled ?? [] as $function => [$_, $return]) {
+            if ($return === null
+                && $function->return_type !== null
+                && $function->location?->file_path === $issue->code_location->file_path
+                && $function->location->raw_file_start === $issue->code_location->raw_file_start
             ) {
                 return false;
             }
         }
 
         return null;
+    }
+
+    /**
+     * Drupal does not load the *.api.php files, so no code can call their functions
+     *
+     * @param list<string> $paths
+     */
+    private static function removeApiFunctions(Codebase $codebase, array $paths): void
+    {
+        $files = $codebase->file_storage_provider->getAll();
+        $api_files = \array_intersect_key($files, \array_flip(\array_map(\strtolower(...), $paths)));
+        $functions = [];
+        foreach ($api_files as $file) {
+            $codebase->functions->removeGlobalFunctionsOfFile($file);
+            $functions += $file->functions;
+        }
+
+        // Of several functions with one name Psalm knows only the first, which hid the one that Drupal loads
+        foreach (\array_diff_key($files, $api_files) as $file) {
+            foreach (\array_intersect_key($file->functions, $functions) as $name => $function) {
+                $codebase->functions->addGlobalFunctionOfCode($name, $function, $file->file_path, $codebase);
+            }
+        }
     }
 
     /**
@@ -118,6 +144,11 @@ final class HookTypes implements AfterCodebasePopulatedInterface, BeforeAddIssue
         FunctionLikeStorage $function,
         array $types,
     ): void {
+        if ($types === []) {
+            return;
+        }
+
+        self::$filled?->offsetSet($function, [$function->params, $function->return_type]);
         $parameters = $function->params;
         foreach ($parameters as $offset => $parameter) {
             $type = $types[$offset] ?? null;
@@ -137,7 +168,11 @@ final class HookTypes implements AfterCodebasePopulatedInterface, BeforeAddIssue
 
         $function->setParams($parameters);
         $type = $types['return'] ?? null;
-        if ($type === null || $function->return_type !== null || ($type->isVoid() && $returning->has($function))) {
+        if ($type === null
+            || $function->return_type !== null
+            || ($function instanceof MethodStorage && $function->inherited_return_type)
+            || ($type->isVoid() && $returning->has($function))
+        ) {
             return;
         }
 
@@ -146,6 +181,5 @@ final class HookTypes implements AfterCodebasePopulatedInterface, BeforeAddIssue
             ? $type->setFromDocblock()
             : Type::combineUnionTypes($type, Type::getNull(), $codebase)->setFromDocblock()
                 ->setProperties(['ignore_nullable_issues' => true]);
-        $function->custom_metadata[self::FILLED] = true;
     }
 }

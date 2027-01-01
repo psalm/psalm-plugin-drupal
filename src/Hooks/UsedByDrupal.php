@@ -357,10 +357,13 @@ final class UsedByDrupal implements AfterCodebasePopulatedInterface
     /** The hook of a #[Hook], an empty string if Psalm does not know it */
     private static function getHookName(Codebase $codebase, AttributeStorage $attribute): string
     {
-        // A subclass with a constructor of its own can have other parameters
-        $constructor = $codebase->getDeclaringMethodId($attribute->fq_class_name . '::__construct') ?? '';
+        $class = $attribute->fq_class_name;
+        $constructor = $codebase->classlike_storage_provider->has($class)
+            ? $codebase->getDeclaringMethodId($class . '::__construct')
+            : null;
 
-        return \strtolower($constructor) === self::HOOK . '::__construct'
+        // A subclass with a constructor of its own can have other parameters
+        return \strtolower($constructor ?? '') === self::HOOK . '::__construct'
             ? self::getHookArgument($codebase, $attribute, 0, 'hook', '') ?? ''
             : '';
     }

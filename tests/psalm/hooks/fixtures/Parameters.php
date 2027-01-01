@@ -68,6 +68,12 @@ function parameters_example_shared($a)
     assertType('string', $a);
 }
 
+/** Implements hook_example_page_saved(). Two patterns match, neither is the more specific one, and the types are the same. */
+function parameters_example_page_saved($a)
+{
+    assertType('string', $a);
+}
+
 /** Implements hook_editor_xss_filter_alter(). */
 function parameters_editor_xss_filter_alter(&$class, $format, $original_format = NULL)
 {

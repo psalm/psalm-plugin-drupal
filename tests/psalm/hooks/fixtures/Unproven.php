@@ -56,3 +56,18 @@ function unproven_example_disputed($a, $b) // error: MissingParamType "$a", Miss
 function unproven_example_disputed_example($a) // error: MissingParamType "$a", MissingReturnType
 {
 }
+
+/** Implements hook_field_purge_field_storage(). The module `other` declares another type than core, which is corrected. */
+function unproven_field_purge_field_storage($field_storage) // error: MissingParamType, MissingReturnType
+{
+}
+
+/** Implements hook_example_disputed_missing(). Two modules declare classes that are not installed, but not the same. */
+function unproven_example_disputed_missing($thing, $name) // error: MissingParamType "$thing", MissingParamType "$name", MissingReturnType
+{
+}
+
+/** Implements hook_example_missing_constant(). The classes are not installed. */
+function unproven_example_missing_constant($flag, $class, $name) // error: MissingParamType "$flag", MissingParamType "$class", MissingParamType "$name"
+{
+}

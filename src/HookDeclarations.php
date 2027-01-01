@@ -10,6 +10,8 @@ use Psalm\Internal\Provider\ClassLikeStorageProvider;
 use Psalm\Storage\FunctionLikeParameter;
 use Psalm\Storage\FunctionStorage;
 use Psalm\Type;
+use Psalm\Type\Atomic\TClassConstant;
+use Psalm\Type\Atomic\TLiteralClassString;
 use Psalm\Type\Atomic\TNamedObject;
 use Psalm\Type\TypeNode;
 use Psalm\Type\TypeVisitor;
@@ -123,7 +125,11 @@ final class HookDeclarations
      */
     public function getTypesOfFunction(FunctionStorage $function): array
     {
-        $hook = self::getDocumentedHook($function) ?? '';
+        $hook = self::getDocumentedHook($function);
+        if ($hook === null) {
+            return [];
+        }
+
         foreach ($this->getNames($hook) as $name) {
             if (self::matches('\w+_' . ($this->patterns[$name] ?? $name), $function->cased_name ?? '')) {
                 return $this->find($hook);
@@ -141,16 +147,31 @@ final class HookDeclarations
         $found = [];
         foreach ($this->getNames($hook) as $name) {
             foreach ($this->functions[$name] as $function) {
-                $types = $this->read($name, $function);
-                $found[\serialize(\array_map(static fn(Union $type): string => $type->getId(), $types))] = $types;
+                $types = $this->read($function);
+                $corrected = self::CORRECTED[$name] ?? [];
+                // Both as declared: a correction and an unknown class would hide that two declarations differ
+                $ids = \array_map(static fn(?Union $type): ?string => $type?->getId(), $types);
+                $found[\serialize([$ids, $corrected])] = [$types, $corrected];
             }
         }
 
-        return \count($found) === 1 ? \reset($found) : [];
+        if (\count($found) !== 1) {
+            return [];
+        }
+
+        [$types, $corrected] = \reset($found);
+        foreach ($corrected as $key => $type) {
+            // Code can know from the other parameters that it does not get NULL
+            $types[$key] = $type === null
+                ? null
+                : Type::parseString($type)->setProperties(['ignore_nullable_issues' => true]);
+        }
+
+        return \array_filter($types, fn(?Union $type): bool => $type !== null && $this->isKnown($type));
     }
 
     /**
-     * The names of the declarations that fit a hook best, several if they are equally specific
+     * The name of the declaration that fits a hook best, all that fit if none is more specific than the others
      *
      * @return list<string>
      */
@@ -173,13 +194,13 @@ final class HookDeclarations
             $names[] = $name;
         }
 
-        return $names;
+        return $names === [] ? \array_keys($patterns) : $names;
     }
 
     /**
-     * @return array<array-key, Union>
+     * @return array<array-key, ?Union>
      */
-    private function read(string $name, FunctionStorage $function): array
+    private function read(FunctionStorage $function): array
     {
         $types = \array_map(
             static fn(FunctionLikeParameter $parameter): ?Union => $parameter->is_variadic ? null : $parameter->type,
@@ -190,14 +211,8 @@ final class HookDeclarations
         $types['return'] = $function->signature_return_type
             ?? $function->return_type
             ?? ($this->returning->has($function) ? null : Type::getVoid());
-        foreach (self::CORRECTED[$name] ?? [] as $key => $type) {
-            // Code can know from the other parameters that it does not get NULL
-            $types[$key] = $type === null
-                ? null
-                : Type::parseString($type)->setProperties(['ignore_nullable_issues' => true]);
-        }
 
-        return \array_filter($types, fn(?Union $type): bool => $type !== null && $this->isKnown($type));
+        return $types;
     }
 
     /** Whether Psalm knows each class of a type: the module of the class may not be installed */
@@ -210,7 +225,13 @@ final class HookDeclarations
             #[\Override]
             protected function enterNode(TypeNode $type): ?int
             {
-                return $type instanceof TNamedObject && !$this->classes->has($type->value) ? self::STOP_TRAVERSAL : null;
+                $class = match (true) {
+                    $type instanceof TNamedObject, $type instanceof TLiteralClassString => $type->value,
+                    $type instanceof TClassConstant => $type->fq_classlike_name,
+                    default => null,
+                };
+
+                return $class !== null && !$this->classes->has($class) ? self::STOP_TRAVERSAL : null;
             }
         };
 

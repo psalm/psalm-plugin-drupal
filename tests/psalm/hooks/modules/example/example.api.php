@@ -113,3 +113,45 @@ function hook_example_disputed($a, $b): void {
  */
 function hook_example_disputed_example($a) {
 }
+
+/**
+ * Both this pattern and the next one match `example_page_saved`.
+ *
+ * @param string $a
+ */
+function hook_example_TYPE_saved($a): void {
+}
+
+/**
+ * See above.
+ *
+ * @param string $a
+ */
+function hook_example_page_ACTION($a): void {
+}
+
+/**
+ * The module `other` names another class that is not installed.
+ *
+ * @param \Drupal\missing\Thing $thing
+ * @param string $name
+ */
+function hook_example_disputed_missing($thing, $name): void {
+}
+
+/**
+ * Names classes of a module that is not installed in other ways.
+ *
+ * @param \Drupal\missing\Thing::FLAG $flag
+ * @param class-string<\Drupal\missing\Thing> $class
+ * @param \Drupal\missing\Thing::class $name
+ */
+function hook_example_missing_constant($flag, $class, $name): void {
+}
+
+/**
+ * A function of example.module.
+ */
+function example_runtime(): string {
+  return '';
+}

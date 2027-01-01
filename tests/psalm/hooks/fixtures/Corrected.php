@@ -76,12 +76,6 @@ function corrected_field_purge_field($field)
     assertType('\Drupal\Core\Field\FieldDefinitionInterface', $field);
 }
 
-/** Implements hook_field_purge_field_storage(). */
-function corrected_field_purge_field_storage($field_storage)
-{
-    assertType('\Drupal\Core\Field\FieldStorageDefinitionInterface', $field_storage);
-}
-
 /** Implements hook_update_N(). */
 function corrected_update_8001(&$sandbox)
 {

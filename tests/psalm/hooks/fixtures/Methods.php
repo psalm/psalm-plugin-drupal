@@ -124,12 +124,12 @@ namespace Drupal\example\Hook {
         }
     }
 
+    /** Each class that uses the trait shares the method, and its parents can declare other types */
     trait InsertHooks
     {
         #[Hook('entity_insert')]
-        public function insert($entity)
+        public function insert($entity) // error: MissingParamType, MissingReturnType
         {
-            assertType('\Drupal\Core\Entity\EntityInterface', $entity);
         }
     }
 
@@ -176,28 +176,57 @@ namespace Drupal\example\Hook {
         }
     }
 
+    interface Counter
+    {
+        /**
+         * @return int
+         */
+        public function count();
+    }
+
+    final class CounterHooks implements Counter
+    {
+        #[Hook('help')]
+        public function count() // error: InvalidReturnType
+        {
+            return 'text'; // error: InvalidReturnStatement
+        }
+    }
+
+    abstract class FallibleBase
+    {
+        /**
+         * @return array<string, string>|false
+         */
+        abstract public function read();
+    }
+
+    final class FallibleHooks extends FallibleBase
+    {
+        #[Hook('theme')]
+        public function read()
+        {
+            return random_int(0, 1) === 1 ? ['a' => 'b'] : false;
+        }
+    }
+
+    function callFallible(FallibleHooks $hooks): string
+    {
+        $value = $hooks->read();
+
+        return $value === false ? '' : implode('', $value);
+    }
+
     abstract class SharedHooks
     {
-        public function shared($entity)
-        {
-            assertType('\Drupal\Core\Entity\EntityInterface|string', $entity);
-        }
-
-        /** One of the subclasses has a hook that nothing declares */
-        public function sharedPartly($entity) // error: MissingParamType, MissingReturnType
+        /** As with a trait, other classes can inherit the method */
+        public function shared($entity) // error: MissingParamType, MissingReturnType
         {
         }
     }
 
     #[Hook('entity_insert', 'shared')]
-    #[Hook('entity_insert', 'sharedPartly')]
-    final class FirstHooks extends SharedHooks
-    {
-    }
-
-    #[Hook('entity_bundle_create', 'shared')]
-    #[Hook('nope', 'sharedPartly')]
-    final class SecondHooks extends SharedHooks
+    final class InheritingHooks extends SharedHooks
     {
     }
 

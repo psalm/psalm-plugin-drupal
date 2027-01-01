@@ -18,7 +18,7 @@ This page lists what Psalm with this plugin misses or gets wrong.
 - A hook for one entity type gets `EntityInterface`, as the declaration has it: `hook_node_presave()` does not get `NodeInterface`.
 - `$form` and `$variables` are an `array`, so the values in them are `mixed`.
 - Psalm still asks for a return type if the hook returns a value and its declaration has `void`, or if the declaration has no return type and its example returns a value. The result of `hook_schema()` gets no type either.
-- A method that a subclass overrides gets no types.
+- A method gets types only in the class that declares it and has its `#[Hook]`. A method of a trait, a method that the class inherits, and a method that a subclass overrides get none.
 
 ## Configuration values
 

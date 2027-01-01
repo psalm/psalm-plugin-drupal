@@ -12,6 +12,8 @@ services:
   example.report_alias: '@example.report'
   acme.report:
     class: Acme\Report\Report
+  acme.badge:
+    class: Acme\Cart\Badge
   example.cart:
     class: Drupal\example\LazyBuilder\CartBuilder
   example.cart_alias: '@example.cart'

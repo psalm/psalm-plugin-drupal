@@ -2,6 +2,19 @@
 
 declare(strict_types=1);
 
+namespace Acme\Cart {
+    /** Only the callback makes the container create it: the text of the YAML file counts classes of Drupal only */
+    final class Badge
+    {
+        public function __construct() {}
+
+        public function render(): array
+        {
+            return [];
+        }
+    }
+}
+
 namespace Drupal\example\LazyBuilder {
     use Drupal\Core\Hook\Attribute\Hook;
 
@@ -63,6 +76,7 @@ namespace Drupal\example\LazyBuilder {
         {
             return [
                 ['#lazy_builder' => ['example.cart:renderCart', []]],
+                ['#lazy_builder' => ['acme.badge:render', []]],
                 ['#lazy_builder' => ['example.cart_alias:renderSummary', []]],
                 ['#lazy_builder' => ['example.unknown:forgotten', []]],
                 ['#lazy_builder' => ['Drupal\example\LazyBuilder\MenuBuilder:renderMenu', []]],

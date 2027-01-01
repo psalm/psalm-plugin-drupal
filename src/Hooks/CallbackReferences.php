@@ -156,6 +156,9 @@ final class CallbackReferences implements AfterExpressionAnalysisInterface
 
         if ($service === null) {
             self::referenceClass($event, $target);
+        } else {
+            // The container creates the service. Its YAML file may not be read, such as one of core.
+            self::reference($event, $target, '__construct');
         }
 
         self::referenceCallback($event, $target, $method);

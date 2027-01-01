@@ -151,6 +151,15 @@ mv web/*.php "$tmp/scaffold"
 vendor/bin/psalm --init --force --error-level=1
 written=$(config)
 [ "$written" = "$expected" ] || fail "init for a site without index.php wrote: $written"
+# composer.json names all of web/, which the guess of its "" path repeats
+cp composer.json "$tmp/scaffold"
+autoload web/ ''
+vendor/bin/psalm --init --force --error-level=1
+written=$(config)
+[[ $written = 'source web
+ignore vendor
+plugin Psalm\DrupalPlugin\Plugin' ]] || fail "init for a named web/ wrote: $written"
+mv "$tmp/scaffold/composer.json" .
 mv "$tmp/scaffold"/*.php web
 
 # A site without custom code, which exports its configuration to an unusual place

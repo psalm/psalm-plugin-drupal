@@ -48,7 +48,8 @@ final class InitialConfig
                 continue;
             }
             $name = self::getName((string) $path['name']);
-            if ($name === '.') {
+            // Leave the list if it names all code: the project, or a web/ that composer.json names, which a guess repeats
+            if ($name === '.' || ("$name/" === $root && \in_array($name, self::getAutoloaded($dir), true))) {
                 return;
             }
             if ($root === '' ? \in_array($name, self::GUESSED, true) : "$name/" === $root) {
@@ -180,10 +181,8 @@ final class InitialConfig
         $manifest = \basename(\trim((string) \getenv('COMPOSER')));
         $manifest = $manifest === '' ? 'composer.json' : $manifest;
         $composer = [];
-        foreach (Project::glob("$dir/*") as $file) {
-            if (\basename($file) === $manifest) {
-                $composer = (array) \json_decode((string) \file_get_contents($file), true);
-            }
+        foreach (\array_intersect((array) \scandir($dir), [$manifest]) as $file) {
+            $composer = (array) \json_decode((string) \file_get_contents("$dir/$file"), true);
         }
         $autoload = (array) ($composer['autoload'] ?? []);
         $paths = [$autoload['psr-4'] ?? [], $autoload['psr-0'] ?? []];

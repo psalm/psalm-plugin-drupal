@@ -24,7 +24,6 @@ use Psalm\Storage\ClassLikeStorage;
  *
  * - those of a base class or a trait of Drupal that sets them later, `FormBase::$configFactory` in configFactory()
  * - those that create() sets, which is how Drupal makes controllers, forms and plugins
- * - those that a method sets which the constructor of a stub calls, as Psalm does not analyze the body of a stub
  * - those that buildForm() of a form and init() of a Views plugin set, which Drupal calls before the other methods
  *
  * A property that the constructor of the base class sets is still reported: a class that does not call that
@@ -33,19 +32,12 @@ use Psalm\Storage\ClassLikeStorage;
  */
 final class InitializedByDrupal implements AfterCodebasePopulatedInterface
 {
-    /**
-     * Method => the interface that makes Drupal call it first, the class of a stub whose constructor calls it, or null
-     * for a static factory
-     */
+    /** Method => the interface that makes Drupal call it first, or null for a static factory */
     private const INITIALIZERS = [
         'create' => null,
         'createinstance' => null,
         'buildform' => 'drupal\core\form\forminterface',
         'init' => 'drupal\views\plugin\views\viewsplugininterface',
-        // @todo-by https://github.com/vimeo/psalm/issues/19091 remove these, with the constructors in the stubs
-        'initialize' => 'symfony\component\httpfoundation\request',
-        'getname' => 'symfony\component\httpfoundation\file\uploadedfile',
-        'setprefix' => 'drupal\core\database\connection',
     ];
 
     // @todo-by 2027-06-01 remove NULL_IF_NOT_SET if core has `@var string|null`: https://github.com/psalm/psalm-plugin-drupal/issues/67
@@ -136,12 +128,10 @@ final class InitializedByDrupal implements AfterCodebasePopulatedInterface
     private static function markInitializers(Codebase $codebase, ClassLikeStorage $storage): void
     {
         $class = null;
-        foreach (self::INITIALIZERS as $method_name => $caller) {
-            // A class calls it through a stub only if no class in between has a constructor of its own
+        foreach (self::INITIALIZERS as $method_name => $interface) {
             if (!isset($storage->methods[$method_name])
-                || ($caller !== null && !isset($storage->class_implements[$caller])
-                    && \strtolower($storage->declaring_method_ids['__construct']->fq_class_name ?? '') !== $caller)
-                || ($caller === null && !$storage->methods[$method_name]->is_static)
+                || ($interface !== null && !isset($storage->class_implements[$interface]))
+                || ($interface === null && !$storage->methods[$method_name]->is_static)
             ) {
                 continue;
             }
@@ -152,7 +142,7 @@ final class InitializedByDrupal implements AfterCodebasePopulatedInterface
                 continue;
             }
 
-            $assigned = $caller === null
+            $assigned = $interface === null
                 ? self::getAssignments($method, null)
                 : self::getOwnAssignments($class, $method);
             foreach ($assigned as $name => $_) {

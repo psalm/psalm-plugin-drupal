@@ -10,6 +10,7 @@ This page lists what Psalm with this plugin misses or gets wrong.
 - `getLinkTemplate('edit-form')` stays `string|false` after the check, because Psalm does not track a literal name with a separator such as `-`.
 - A comparison of `id()` with `null` can be wrongly reported as impossible when the result of `isNew()` was saved in a variable before the entity changed, or when a configuration entity was made with `new` and not with `create()`.
 - The result of an entity query stays `array<int|string, string>|int` if other code may call `count()` on the query, for example after you pass it to a function or keep it in a property. For a parameter with the type `QueryInterface` it stays `array|int`, as Drupal declares it. A call of `count()` in the same function makes it an `int`.
+- A subclass of `Request`, `UploadedFile` or `Connection` without a constructor of its own gets no report for a property that is never set. See [the issue of Psalm](https://github.com/vimeo/psalm/issues/19091).
 
 ## Configuration values
 
@@ -22,6 +23,7 @@ This page lists what Psalm with this plugin misses or gets wrong.
 ## Taint analysis
 
 - Stored XSS is not found, because stored content is no input.
+- Psalm does not report a `RedirectResponse` that is sent with `send()`, or a `SecuredRedirectResponse` whose `isSafe()` allows every URL, also if it loads its Symfony plugin. See [issue #122](https://github.com/psalm/psalm-plugin-drupal/issues/122).
 - Keys that are assigned later, such as `$build['#pre_render'][] = $x`, are not checked.
 - A form whose route only has `_entity_access` or `_custom_access` counts as a form for visitors.
 - A header of a `Response` that is set after the constructor, as with `$response->headers->set()`, is not read.

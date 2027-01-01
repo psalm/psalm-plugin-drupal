@@ -25,6 +25,7 @@ final class InitialConfig
     {
         $dir = \strtr((string) \realpath($init->projectDir), '\\', '/');
         if (Project::glob("$dir/*.info.yml") !== []) {
+            self::makeUnusedCodeOptIn($init);
             self::configureExtension($init, $dir);
 
             return;
@@ -39,6 +40,7 @@ final class InitialConfig
         if (!\is_file("$dir/{$root}index.php")) {
             return; // no scaffolded site: core is only a dependency in vendor/
         }
+        self::makeUnusedCodeOptIn($init);
 
         $guessed = [];
         $named = [];
@@ -118,6 +120,14 @@ final class InitialConfig
                 }
             }
         }
+    }
+
+    /**
+     * On an existing project, unused code would hide the type errors and security issues in the first report
+     */
+    private static function makeUnusedCodeOptIn(InitConfig $init): void
+    {
+        $init->set('findUnusedCode', false);
     }
 
     /**

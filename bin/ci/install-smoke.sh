@@ -11,11 +11,13 @@ fail() {
     exit 1
 }
 
-# The project directories, the ignored paths and the plugins with their options in psalm.xml, one per line
+# The detection of unused code, the project directories, the ignored paths and the plugins with their options in
+# psalm.xml, one per line
 config() {
     # shellcheck disable=SC2016 # the variables are PHP's
     php -r '
         $xml = simplexml_load_file("psalm.xml");
+        echo "findUnusedCode $xml[findUnusedCode]\n";
         foreach ($xml->projectFiles->children() as $path) {
             if ($path->getName() !== "ignoreFiles") echo "source $path[name]\n";
         }
@@ -94,7 +96,8 @@ while IFS= read -r -d '' file; do
 done < <(git -C "$root" ls-tree -r -z --name-only "${ref:-HEAD}" -- composer.json src stubs)
 [ "$count" -gt 0 ] || fail "no tracked files of the plugin to look for"
 
-expected='source web/modules/custom
+expected='findUnusedCode false
+source web/modules/custom
 source web/themes
 source web/profiles
 ignore vendor
@@ -107,6 +110,11 @@ plugin Psalm\DrupalPlugin\Plugin'
 written=$(config)
 [ "$written" = "$expected" ] || fail "init wrote: $written"
 
+check_report
+
+# Turned on as in docs/unused-code.md, Psalm reports nothing that Drupal uses. It stays on for the Drush command below.
+sed -i.bak 's/findUnusedCode="false"/findUnusedCode="true"/' psalm.xml
+grep -qF 'findUnusedCode="true"' psalm.xml || fail "could not turn on the detection of unused code"
 check_report
 
 # Drush includes the files with its functions itself. Drupal 11 only, as Drush does not install with Drupal 12.0.
@@ -150,7 +158,8 @@ output=$(vendor/bin/psalm --init --force --error-level=1)
 echo "$output"
 grep -qF 'No custom directory in web/modules, web/themes or web/profiles.' <<<"$output" ||
     fail "init did not say that there is no custom directory"
-expected='source web/modules
+expected='findUnusedCode false
+source web/modules
 source web/themes
 source web/profiles
 ignore vendor
@@ -172,7 +181,8 @@ mkdir -p themes/custom
 autoload core/ modules/
 output=$(vendor/bin/psalm --init --force --error-level=1)
 echo "$output"
-expected='source core
+expected='findUnusedCode false
+source core
 source modules
 source themes/custom
 source profiles
@@ -184,6 +194,8 @@ plugin Psalm\DrupalPlugin\Plugin
 configDirectory config/common'
 written=$(config)
 [ "$written" = "$expected" ] || fail "init for Drupal in the project directory wrote: $written"
+vendor/bin/psalm --init . --force --error-level=1
+grep -qxF 'findUnusedCode false' <<<"$(config)" || fail "init of the whole project directory turned on unused code"
 
 # The repository of a module without src, where Psalm alone finds no code. Then composer.json names a part of a submodule.
 mkdir -p "$tmp/module/modules/example_ui/src" "$tmp/module/modules/example_ui/tests" "$tmp/module/example_top"
@@ -200,7 +212,8 @@ vendor/bin/psalm --init --error-level=1 || fail "init failed in the repository o
 grep -qxF 'source example.module' <<<"$(config)" || fail "init did not list the module file"
 autoload modules/example_ui/src/
 vendor/bin/psalm --init --force --error-level=1
-expected='source modules/example_ui/src
+expected='findUnusedCode false
+source modules/example_ui/src
 source modules
 source example_top
 source example.module
@@ -210,4 +223,11 @@ ignore example_top/**/tests
 plugin Psalm\DrupalPlugin\Plugin'
 written=$(config)
 [ "$written" = "$expected" ] || fail "init for the repository of a module wrote: $written"
+vendor/bin/psalm --init . --force --error-level=1
+grep -qxF 'findUnusedCode false' <<<"$(config)" || fail "init of a whole module turned on unused code"
+
+# Without an info file it is no Drupal project, so the default of Psalm stays
+rm ./*.info.yml ./*/*.info.yml
+vendor/bin/psalm --init --force --error-level=1
+grep -qxF 'findUnusedCode true' <<<"$(config)" || fail "init changed a project that is not for Drupal"
 echo "Install smoke passed (Drupal $major)"

@@ -131,7 +131,7 @@ namespace Drupal\Core\Template;
 
 class Attribute implements \ArrayAccess, \IteratorAggregate, \Drupal\Component\Render\MarkupInterface
 {
-    // Without the constructor, Psalm reports no unset property of a subclass that has none
+    // @todo-by https://github.com/vimeo/psalm/issues/19091 remove the constructor: without it, Psalm reports no unset property of a subclass that has none
     /** @param array $attributes */
     public function __construct($attributes = []) {}
 

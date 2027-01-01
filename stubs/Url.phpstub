@@ -6,6 +6,14 @@ use Drupal\Core\Security\TrustedCallbackInterface;
 
 class Url implements TrustedCallbackInterface
 {
+    // @todo-by https://github.com/vimeo/psalm/issues/19091 remove the constructor: without it, Psalm reports no unset property of a subclass that has none
+    /**
+     * @param string $route_name
+     * @param array $routeParameters
+     * @param array $options
+     */
+    public function __construct($route_name, $routeParameters = [], $options = []) {}
+
     /**
      * Hooks\UrlTaints adds the flow from the URI: it depends on its scheme.
      *
@@ -120,6 +128,10 @@ interface UnroutedUrlAssemblerInterface
 
 class UnroutedUrlAssembler implements UnroutedUrlAssemblerInterface
 {
+    // @todo-by https://github.com/vimeo/psalm/issues/19091 remove the constructor: without it, Psalm reports no unset property of a subclass that has none
+    /** @param string[] $filter_protocols */
+    public function __construct(\Symfony\Component\HttpFoundation\RequestStack $requestStack, \Drupal\Core\PathProcessor\OutboundPathProcessorInterface $pathProcessor, array $filter_protocols = ['http', 'https']) {}
+
     /**
      * {@inheritdoc}
      *

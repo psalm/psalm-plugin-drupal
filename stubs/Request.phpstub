@@ -30,12 +30,16 @@ final class InputBag extends ParameterBag
 
 class HeaderBag implements \IteratorAggregate, \Countable
 {
+    // @todo-by https://github.com/vimeo/psalm/issues/19091 remove the constructor: without it, Psalm reports no unset property of a subclass that has none
+    public function __construct(array $headers = []) {}
+
     /**
      * @psalm-taint-source input
      */
     public function get(string $key, ?string $default = null): ?string {}
 }
 
+// @todo-by https://github.com/vimeo/psalm/issues/19091 remove this limitation: Psalm reports no unset property of a subclass without a constructor, and a constructor here would report what initialize() sets
 class Request
 {
     /**
@@ -68,7 +72,7 @@ class Response
  */
 class JsonResponse extends Response
 {
-    // Without the constructor, Psalm reports no unset property of a subclass that has none
+    // @todo-by https://github.com/vimeo/psalm/issues/19091 remove the constructor: without it, Psalm reports no unset property of a subclass that has none
     public function __construct(mixed $data = null, int $status = 200, array $headers = [], bool $json = false) {}
 
     /**
@@ -81,6 +85,7 @@ class JsonResponse extends Response
 
 namespace Symfony\Component\HttpFoundation\File;
 
+// @todo-by https://github.com/vimeo/psalm/issues/19091 remove this limitation: Psalm reports no unset property of a subclass without a constructor, and a constructor here would report what getName() sets
 class UploadedFile extends File
 {
     /**

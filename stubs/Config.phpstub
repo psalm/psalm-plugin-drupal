@@ -26,6 +26,9 @@ abstract class StorableConfigBase extends ConfigBase
  */
 class Config extends StorableConfigBase
 {
+    // @todo-by https://github.com/vimeo/psalm/issues/19091 remove the constructor: without it, Psalm reports no unset property of a subclass that has none
+    /** @param string $name */
+    public function __construct($name, StorageInterface $storage, \Symfony\Contracts\EventDispatcher\EventDispatcherInterface $eventDispatcher, TypedConfigManagerInterface $typed_config) {}
 }
 
 /**

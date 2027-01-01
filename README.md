@@ -110,6 +110,7 @@ Only a schema with the constraint `FullyValidatable`, such as `system.cron`, tel
 | the text of `t()` and `TranslatableMarkup`, and their `@`, `%` and `:` arguments in SQL | those arguments in HTML, unless `@` or `%` holds markup: core escapes them |
 | `Connection::query()`, `where()`, `having()`, `addExpression()`, `expression()`, joins | placeholders and `condition()` |
 | `#template` of an `inline_template` | its `#context` |
+| `Response` with another type or without one | `JsonResponse`, and a `Response` whose constructor gets an attachment or the type `text/plain`, `text/csv`, `text/css`, `application/json` or `application/pdf` |
 | `#pre_render`, `#lazy_builder` and other callbacks in a render array | |
 | `TrustedRedirectResponse`, also through `Url::fromUri()` and `assemble()` (not for `base:` URIs) | `RedirectResponse`: Drupal keeps it on the site |
 | `FileSystemInterface::delete()`, `deleteRecursive()`, `unlink()` | |
@@ -144,7 +145,7 @@ These count as used:
 - Stored XSS is not found, because stored content is no input.
 - Keys that are assigned later, such as `$build['#pre_render'][] = $x`, are not checked.
 - A form whose route only has `_entity_access` or `_custom_access` counts as a form for visitors.
-- `Response` is reported for every content type, `text/plain` included.
+- A header of a `Response` that is set after the constructor, as with `$response->headers->set()`, is not read.
 - No report does not prove that the code is secure.
 
 Report a vulnerability in a module to the [Drupal Security Team](https://www.drupal.org/drupal-security-team/general-information), not in a public issue.

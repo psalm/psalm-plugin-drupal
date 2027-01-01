@@ -63,6 +63,22 @@ class Response
     public function setContent(?string $content): static {}
 }
 
+/**
+ * The type is JSON, or JavaScript, unless the headers have another one
+ */
+class JsonResponse extends Response
+{
+    // Without the constructor, Psalm reports no unset property of a subclass that has none
+    public function __construct(mixed $data = null, int $status = 200, array $headers = [], bool $json = false) {}
+
+    /**
+     * @return $this
+     *
+     * @psalm-taint-sink none $content
+     */
+    public function setContent(?string $content): static {}
+}
+
 namespace Symfony\Component\HttpFoundation\File;
 
 class UploadedFile extends File

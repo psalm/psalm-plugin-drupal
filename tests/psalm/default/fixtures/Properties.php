@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Properties;
 
+use Drupal\Core\Ajax\AjaxResponse;
 use Drupal\Core\Config\ConfigFactoryInterface;
 use Drupal\Core\Config\Entity\ConfigEntityBase;
 use Drupal\Core\Controller\ControllerBase;
@@ -69,6 +70,23 @@ final class BuiltForm extends FormBase
 
     private function start(): void
     {
+        $this->step = 'first';
+    }
+}
+
+/** A stub of JsonResponse does not hide its constructor either */
+final class AjaxWithoutConstructor extends AjaxResponse
+{
+    protected \DateTime $submission; // error: PropertyNotSetInConstructor "Property Properties\AjaxWithoutConstructor::$submission is not defined in constructor"
+}
+
+final class AjaxWithParent extends AjaxResponse
+{
+    protected string $step;
+
+    public function __construct()
+    {
+        parent::__construct();
         $this->step = 'first';
     }
 }

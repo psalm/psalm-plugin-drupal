@@ -120,3 +120,38 @@ final class NoService
 {
     public function __construct(public Old $old) {}
 }
+
+// Drupal's AutowireTrait reads #[Autowire] too, so no service is needed
+final class ByAttribute
+{
+    private const ID = 'autowired';
+
+    public function __construct(
+        #[Autowire(service: 'autowired.old')] public Old $byName, // error: DeprecatedService "#[Autowire] names the service "autowired.old" here. The "autowired.old" service is deprecated."
+        #[Autowire(null, 'autowired.old')] public Old $byPosition, // error: DeprecatedService
+        #[Autowire(service: 'Drupal\autowired\Old')] public Old $alias, // error: DeprecatedService "#[Autowire] names the service "Drupal\autowired\Old" here. The "autowired.old" service is deprecated."
+        #[Autowire(service: 'autowired.new')] public Old $ordinary,
+        #[Autowire(service: 'autowired.unknown')] public Old $unknown,
+        #[Autowire(param: 'autowired.old')] public string $parameter,
+        #[Autowire(expression: 'service("autowired.old")')] public Old $expression,
+        #[Autowire(service: self::ID . '.old')] public Old $notLiteral,
+        /** @psalm-suppress DeprecatedService */
+        #[Autowire(service: 'autowired.old')] public Old $suppressed,
+    ) {}
+}
+trait NamedInTrait
+{
+    public function __construct(#[Autowire(service: 'autowired.old')] public Old $old) {} // error: DeprecatedService
+}
+final class UsesTrait
+{
+    use NamedInTrait;
+}
+final class Passed
+{
+    public function __construct(#[Autowire(service: 'autowired.old')] public Old $old) {}
+}
+final class DeprecatedNamed
+{
+    public function __construct(#[Autowire(service: 'autowired.old')] public Old $old) {}
+}

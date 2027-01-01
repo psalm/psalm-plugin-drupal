@@ -77,6 +77,9 @@ final class Project
     /** @var list<array{string, array<array-key, mixed>}> class and arguments of each autowired service */
     private array $autowired = [];
 
+    /** @var array<string, list<array<array-key, mixed>|null>> class in lower case => see getArgumentsOfClass() */
+    private array $arguments_of_classes = [];
+
     /** @var array<string, array<array-key, mixed>>|null routing file => its content */
     private ?array $routing = null;
 
@@ -263,12 +266,16 @@ final class Project
             }
 
             $definition = self::getArray($definitions, $id) ?? [];
+            // An alias, also in the short form `@id`, is no service of the class
+            if ($class === null || \is_string($definitions[$id]) || isset($definition['alias'])) {
+                continue;
+            }
+
             $arguments = self::getArray($definition, 'arguments') ?? [];
-            if ($autowire[$id] && $class !== null && !\is_string($definitions[$id])
+            $this->arguments_of_classes[\strtolower($class)][] = isset($definition['deprecated']) ? null : $arguments;
+            if ($autowire[$id]
                 && \array_intersect_key($definition, self::NOT_BY_TYPE) === []
                 && \array_intersect_key($this->tags[$id] ?? [], self::TAGS_THAT_CHANGE_SERVICES) === []
-                // A placeholder in a key can stand for the position or the name of any parameter
-                && !\str_contains(\implode(\array_keys($arguments)), '%')
             ) {
                 $this->autowired[] = [$class, $arguments];
             }
@@ -322,6 +329,16 @@ final class Project
         $this->getServices();
 
         return $this->autowired;
+    }
+
+    /**
+     * @return list<array<array-key, mixed>|null> the `arguments` of each service of a class, null for a deprecated one
+     */
+    public function getArgumentsOfClass(string $class): array
+    {
+        $this->getServices();
+
+        return $this->arguments_of_classes[\strtolower($class)] ?? [];
     }
 
     /**

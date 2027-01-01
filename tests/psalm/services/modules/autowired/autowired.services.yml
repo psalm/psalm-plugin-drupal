@@ -53,3 +53,6 @@ services:
   Drupal\autowired\Tagged: '@autowired.tagged'
   autowired.tagged: { class: Drupal\autowired\Both, deprecated: 'The "%service_id%" service is deprecated.', tags: [autowired.decoratable] }
   autowired.tag_decorator: { class: Drupal\autowired\TagDecorator }
+  # `arguments` replace #[Autowire], and a deprecated service can use deprecated ones
+  autowired.passed: { class: Drupal\autowired\Passed, arguments: ['@autowired.new'] }
+  autowired.deprecated_named: { class: Drupal\autowired\DeprecatedNamed, deprecated: 'The "%service_id%" service is deprecated.' }

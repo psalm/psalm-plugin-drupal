@@ -54,6 +54,8 @@ public function __construct(
 ) {}
 ```
 
+Psalm reports `#[Autowire(service: 'shop.sender')]` on a constructor parameter too, also in a class that is no service.
+
 ## How to fix
 
 The message comes from the `*.services.yml` file, and usually names the replacement. Use it, and check that it has the methods that you call:
@@ -112,7 +114,8 @@ Psalm does not report:
 - YAML files when you run Psalm on some paths only, such as `vendor/bin/psalm src/Cart.php`
 - YAML files of test modules in `tests`, and `services.yml` in `sites`
 - a service that autowiring passes to a `#[Required]` setter, or to a class with `#[Hook]` that no `*.services.yml` file names
-- autowiring of a parameter with an attribute such as `#[Autowire]`, of a variadic one, or of one whose type is not one class
+- autowiring of a parameter with an attribute, of a variadic one, or of one whose type is not one class
+- `#[Autowire]` with `value`, `param`, `env` or `expression`, and on a parameter of another method
 - autowiring that is not certain, as the container can build or replace a service in another way: with keys such as `parent`, `factory` or `decorates`, with attributes such as `#[AsDecorator]`, with tags such as `http_middleware` or `backend_overridable`, or with an id such as `Drupal\shop\SenderInterface $name`
 
 Psalm does not see what PHP service providers change. It reads the `*.services.yml` files, so it can report a service that a provider replaces.

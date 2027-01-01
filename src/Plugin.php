@@ -38,11 +38,13 @@ final class Plugin implements
         Hooks\ResponseContentTypes::class,
         Hooks\FormValueTaints::class,
         Hooks\UrlTaints::class,
+        Hooks\RedirectSinks::class,
         Hooks\RenderArraySinks::class,
         Hooks\PlaceholderTaints::class,
         Hooks\CallbackReferences::class,
+        Hooks\RequiredParameters::class,
         Hooks\UsedByDrupal::class,
-        Hooks\EntityStorageTypes::class,
+        Hooks\EntityHandlerTypes::class,
         Hooks\EntityFieldTypes::class,
         Hooks\ConfigTypes::class,
         Hooks\MagicFieldIssues::class,
@@ -71,12 +73,14 @@ final class Plugin implements
 
         $parser = new VersionParser();
 
-        // Not for Drupal 12: it declares the parameter of the tag checks, which the stub would take away
+        // Not for Drupal 12: it declares the parameter of the tag checks, which the stub would take away, and other
+        // names for some parameters of constructors
         if (
             InstalledVersions::isInstalled('drupal/core')
             && InstalledVersions::satisfies($parser, 'drupal/core', '<12')
         ) {
             $registration->addStubFile(__DIR__ . '/../stubs/drupal-11/Database.phpstub');
+            $registration->addStubFile(__DIR__ . '/../stubs/drupal-11/Constructors.phpstub');
         }
 
         // Registered last, so that it wins. Older releases throw a TypeError for the type that it allows.
@@ -104,7 +108,7 @@ final class Plugin implements
         Hooks\RouteParameterTaints::configure($project);
         Hooks\FormValueTaints::configure($project);
         Hooks\UsedByDrupal::configure($project);
-        Hooks\EntityStorageTypes::configure($entity_types);
+        Hooks\EntityHandlerTypes::configure($entity_types);
         Hooks\EntityFieldTypes::configure($entity_types, $registration->codebase);
         Hooks\AssertedResults::configure($entity_types);
         Hooks\ConfigTypes::configure(new ConfigSchema($project));

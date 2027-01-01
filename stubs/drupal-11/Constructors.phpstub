@@ -1,0 +1,34 @@
+<?php
+
+// The constructors of stubs/ again, with the names that their parameters have before Drupal 12
+
+namespace Drupal\Core;
+
+class Url
+{
+    // @todo-by https://github.com/vimeo/psalm/issues/19091 remove the constructor: without it, Psalm reports no unset property of a subclass that has none
+    /**
+     * @param string $route_name
+     * @param array $route_parameters
+     * @param array $options
+     */
+    public function __construct($route_name, $route_parameters = [], $options = []) {}
+}
+
+namespace Drupal\Core\Utility;
+
+class UnroutedUrlAssembler
+{
+    // @todo-by https://github.com/vimeo/psalm/issues/19091 remove the constructor: without it, Psalm reports no unset property of a subclass that has none
+    /** @param string[] $filter_protocols */
+    public function __construct(\Symfony\Component\HttpFoundation\RequestStack $request_stack, \Drupal\Core\PathProcessor\OutboundPathProcessorInterface $path_processor, array $filter_protocols = ['http', 'https']) {}
+}
+
+namespace Drupal\Core\Config;
+
+class Config
+{
+    // @todo-by https://github.com/vimeo/psalm/issues/19091 remove the constructor: without it, Psalm reports no unset property of a subclass that has none
+    /** @param string $name */
+    public function __construct($name, StorageInterface $storage, \Symfony\Contracts\EventDispatcher\EventDispatcherInterface $event_dispatcher, TypedConfigManagerInterface $typed_config) {}
+}

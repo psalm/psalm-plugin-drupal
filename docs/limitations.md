@@ -22,8 +22,8 @@ This page lists what Psalm with this plugin misses or gets wrong.
 ## Taint analysis
 
 - Stored XSS is not found, because stored content is no input.
-- A `RedirectResponse` that is sent with `send()` is not reported if it is in a property, if another function created it, if its class has its own constructor, or if the code is outside a function.
-- A redirect that Drupal does not check is not reported if the code checks the URL in a condition, even if the check is wrong or on another branch. An `isSafe()` that does more than return `true` counts as a check too.
+- A `RedirectResponse` that is sent with `send()` or `sendHeaders()` is not reported if it is in a property or if the code is outside a function. The URL given to its constructor is not followed to `send()` if another function created the response, or if a subclass has its own constructor.
+- A redirect that Drupal does not check is not reported if the plugin sees a check of the URL in a condition, even if the check is wrong or on another branch. An `isSafe()` that does more than return `true` counts as a check too.
 - Keys that are assigned later, such as `$build['#pre_render'][] = $x`, are not checked.
 - A form whose route only has `_entity_access` or `_custom_access` counts as a form for visitors.
 - A header of a `Response` that is set after the constructor, as with `$response->headers->set()`, is not read.

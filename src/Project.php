@@ -639,39 +639,33 @@ final class Project
     /**
      * @param array<array-key, mixed> $definitions
      */
-    private static function resolveClass(array $definitions, string $id, int $depth = 0): ?string
+    private static function resolveClass(array $definitions, string $id): ?string
     {
-        if ($depth > 10 || !\array_key_exists($id, $definitions)) {
-            return null;
-        }
-
-        $reference = self::getString($definitions, $id);
-        if ($reference !== null) {
-            return \str_starts_with($reference, '@')
-                ? self::resolveClass($definitions, \substr($reference, 1), $depth + 1)
-                : null;
-        }
-
-        $definition = self::getArray($definitions, $id);
-        if ($definition !== null) {
-            $alias = self::getString($definition, 'alias');
-            if ($alias !== null) {
-                return self::resolveClass($definitions, \ltrim($alias, '@'), $depth + 1);
+        $seen = [];
+        while (true) {
+            $id = self::resolveAlias($definitions, $id);
+            // An id seen before is a cycle of `parent`; a string left after the aliases is no definition
+            if ($id === null || isset($seen[$id]) || !\array_key_exists($id, $definitions)
+                || \is_string($definitions[$id])
+            ) {
+                return null;
             }
 
+            $seen[$id] = true;
+            $definition = self::getArray($definitions, $id) ?? [];
             $class = self::getString($definition, 'class');
             if ($class !== null) {
                 return \str_contains($class, '%') ? null : \ltrim($class, '\\');
             }
 
             $parent = self::getString($definition, 'parent');
-            if ($parent !== null) {
-                return self::resolveClass($definitions, $parent, $depth + 1);
+            if ($parent === null) {
+                // `Drupal\foo\Bar: ~` and `Drupal\foo\Bar: { autowire: true }`
+                return \str_contains($id, '\\') ? \ltrim($id, '\\') : null;
             }
-        }
 
-        // `Drupal\foo\Bar: ~` and `Drupal\foo\Bar: { autowire: true }`
-        return \str_contains($id, '\\') ? \ltrim($id, '\\') : null;
+            $id = $parent;
+        }
     }
 
     /**

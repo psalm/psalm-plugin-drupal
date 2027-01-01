@@ -91,6 +91,13 @@ class JsonResponse extends Response
     public function __construct(mixed $data = null, int $status = 200, array $headers = [], bool $json = false) {}
 
     /**
+     * The message as it is sent, which no browser shows
+     *
+     * @psalm-taint-escape html
+     */
+    public function __toString(): string {}
+
+    /**
      * @return $this
      *
      * @psalm-taint-sink none $content

@@ -1,0 +1,123 @@
+<?php // The autocomplete of core prints the label of a match as HTML
+
+declare(strict_types=1);
+
+namespace Drupal\example\Autocomplete;
+
+use Drupal\Component\Utility\Html;
+use Drupal\Component\Utility\Xss;
+use Drupal\Core\Cache\CacheableJsonResponse;
+use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Request;
+
+final class MatchController
+{
+    public function inline(Request $request): JsonResponse // error: TaintedHtml "Detected tainted HTML"
+    {
+        $text = $request->query->getString('q');
+
+        return new JsonResponse([['value' => $text, 'label' => "Create <em>$text</em>"]]);
+    }
+
+    public function loop(string $name): CacheableJsonResponse // error: TaintedHtml "Detected tainted HTML"
+    {
+        $matches = [];
+        foreach ([1, 2] as $id) {
+            $matches[] = ['value' => $id, 'label' => $name . $id];
+        }
+
+        $response = new CacheableJsonResponse();
+        $response->setData($matches);
+
+        return $response;
+    }
+
+    public function keyed(string $name): JsonResponse // error: TaintedHtml "Detected tainted HTML"
+    {
+        $matches = [];
+        foreach ([1, 2] as $id) {
+            $matches[$id]['label'] = $name . $id;
+        }
+
+        // The loop that stays silent must escape
+        foreach ($matches as $key => $match) {
+            $matches[$key]['label'] = \trim($match['label']);
+        }
+
+        return new JsonResponse($matches);
+    }
+
+    public function helper(Request $request): JsonResponse // error: TaintedHtml "Detected tainted HTML"
+    {
+        return new JsonResponse($this->find($request->query->getString('q')));
+    }
+
+    public function silent(Request $request): JsonResponse
+    {
+        $text = $request->query->getString('q');
+        // The response as text is what is sent, which no browser shows
+        echo new JsonResponse([$text]);
+
+        // Not on $text: a match would narrow it to the literal of the arm, which has no taint
+        return match ($request->query->getString('case')) {
+            'escaped' => new JsonResponse([['value' => $text, 'label' => Html::escape($text)]]),
+            'object' => new JsonResponse(['label' => $text]),
+            'message' => new JsonResponse("No $text", 404),
+            default => new JsonResponse([['value' => $text, 'label' => 'x', 'name' => $text]]),
+        };
+    }
+
+    // Psalm keeps the taints of the labels that these loops replace
+    public function byReference(Request $request): JsonResponse
+    {
+        $matches = $this->find($request->query->getString('q'));
+        foreach ($matches as &$match) {
+            $match['label'] = Html::escape($match['label']);
+        }
+
+        return new JsonResponse($matches);
+    }
+
+    public function byKey(Request $request): JsonResponse
+    {
+        $matches = $this->find($request->query->getString('q'));
+        foreach ($matches as $key => $match) {
+            $matches[$key]['label'] = Xss::filter($match['label']);
+        }
+
+        return new JsonResponse($matches);
+    }
+
+    public function unnamed(Request $request): JsonResponse
+    {
+        return new JsonResponse($this->find($request->query->getString('q')));
+    }
+
+    /** @return list<array{label: string}> */
+    private function find(string $text): array
+    {
+        return [['label' => $text]];
+    }
+}
+
+/**
+ * @param array<string, array<string, mixed>> $form
+ * @return array<string, array<string, mixed>>
+ */
+function form(array $form): array
+{
+    $form['inline'] = ['#type' => 'textfield', '#autocomplete_route_name' => 'example.autocomplete.inline'];
+    // Two forms name one route, and it is one issue
+    $form['again'] = ['#type' => 'textfield', '#autocomplete_route_name' => 'example.autocomplete.inline'];
+    $form['loop']['#autocomplete_route_name'] = 'example.autocomplete.loop';
+    $form['keyed']['#autocomplete_route_name'] = 'example.autocomplete.keyed';
+    $form['helper']['#autocomplete_route_name'] = 'example.autocomplete.helper';
+    $form['silent']['#autocomplete_route_name'] = 'example.autocomplete.silent';
+    $form['by_reference']['#autocomplete_route_name'] = 'example.autocomplete.by_reference';
+    $form['by_key']['#autocomplete_route_name'] = 'example.autocomplete.by_key';
+    // Only a literal name links a controller
+    $route = 'example.autocomplete.unnamed';
+    $form['unnamed']['#autocomplete_route_name'] = $route;
+
+    return $form;
+}

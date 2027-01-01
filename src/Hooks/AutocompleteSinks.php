@@ -1,0 +1,241 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Psalm\DrupalPlugin\Hooks;
+
+use PhpParser\Node\Expr;
+use PhpParser\Node\Expr\Array_;
+use PhpParser\Node\Expr\ArrayDimFetch;
+use PhpParser\Node\Expr\Assign;
+use PhpParser\Node\Expr\FuncCall;
+use PhpParser\Node\Expr\MethodCall;
+use PhpParser\Node\Expr\New_;
+use PhpParser\Node\Expr\StaticCall;
+use PhpParser\Node\Expr\Variable;
+use PhpParser\Node\Identifier;
+use PhpParser\Node\Name;
+use PhpParser\Node\Scalar\String_;
+use PhpParser\Node\Stmt\Expression;
+use PhpParser\Node\Stmt\Foreach_;
+use Psalm\Codebase;
+use Psalm\CodeLocation;
+use Psalm\DrupalPlugin\Project;
+use Psalm\Plugin\EventHandler\AfterExpressionAnalysisInterface;
+use Psalm\Plugin\EventHandler\AfterStatementAnalysisInterface;
+use Psalm\Plugin\EventHandler\Event\AfterExpressionAnalysisEvent;
+use Psalm\Plugin\EventHandler\Event\AfterStatementAnalysisEvent;
+use Psalm\Type\Atomic\TNamedObject;
+use Psalm\Type\TaintKind;
+use Psalm\Type\Union;
+
+/**
+ * The autocomplete of core prints the `label` of each match as HTML: core/misc/autocomplete.js. A JSON response is no
+ * HTML elsewhere, so only the controller of a route that a form names is a sink.
+ */
+final class AutocompleteSinks implements AfterExpressionAnalysisInterface, AfterStatementAnalysisInterface
+{
+    private const KEY = '#autocomplete_route_name';
+    private const RESPONSE = 'symfony\component\httpfoundation\jsonresponse';
+    private const ESCAPING_METHODS = [
+        'drupal\component\utility\html::escape',
+        'drupal\component\utility\xss::filter',
+        'drupal\component\utility\xss::filteradmin',
+    ];
+
+    /** @var array<array-key, string> route => its controller */
+    private static array $controllers = [];
+
+    /** @var array<string, true> methods with a loop that escapes the labels */
+    private static array $escaping = [];
+
+    public static function configure(Project $project): void
+    {
+        self::$controllers = $project->getRouteControllers();
+    }
+
+    #[\Override]
+    public static function afterExpressionAnalysis(AfterExpressionAnalysisEvent $event): ?bool
+    {
+        $expr = $event->getExpr();
+        if ($expr instanceof Array_) {
+            foreach ($expr->items as $item) {
+                if ($item->key instanceof String_ && $item->key->value === self::KEY) {
+                    self::addSink($event, $item->value);
+                }
+            }
+        } elseif ($expr instanceof Assign && self::isItem($expr->var, self::KEY)) {
+            self::addSink($event, $expr->expr);
+        } elseif ($expr instanceof New_) {
+            self::keepData($event, $expr, '__construct');
+        } elseif ($expr instanceof MethodCall
+            && $expr->name instanceof Identifier
+            && $expr->name->toLowerString() === 'setdata'
+        ) {
+            self::keepData($event, $expr, 'setdata');
+        }
+
+        return null;
+    }
+
+    #[\Override]
+    public static function afterStatementAnalysis(AfterStatementAnalysisEvent $event): ?bool
+    {
+        $loop = $event->getStmt();
+        $method = $event->getContext()->calling_method_id;
+        if (!$loop instanceof Foreach_ || $method === null) {
+            return null;
+        }
+
+        // Psalm does not know that such a loop replaces the label of every match: it keeps the taints of the old ones
+        // @todo-by https://github.com/vimeo/psalm/issues/10789 remove this method and $escaping once a Psalm release has a fix and composer.json requires it
+        foreach ($loop->stmts as $statement) {
+            if ($statement instanceof Expression && self::escapesLabel($loop, $statement->expr)) {
+                self::$escaping[$method] = true;
+            }
+        }
+
+        return null;
+    }
+
+    /** Whether it is `$match['label'] = escape(…)` by reference, or `$matches[$key]['label'] = escape(…)` */
+    private static function escapesLabel(Foreach_ $loop, Expr $expr): bool
+    {
+        if (!$expr instanceof Assign || !$expr->var instanceof ArrayDimFetch || !self::isItem($expr->var, 'label')) {
+            return false;
+        }
+
+        $match = $expr->var->var;
+        $replaces = $match instanceof ArrayDimFetch
+            ? self::isSameVariable($match->var, $loop->expr) && self::isSameVariable($match->dim, $loop->keyVar)
+            : $loop->byRef && self::isSameVariable($match, $loop->valueVar);
+
+        return $replaces && self::isEscape($expr->expr);
+    }
+
+    private static function isItem(Expr $expr, string $key): bool
+    {
+        return $expr instanceof ArrayDimFetch && $expr->dim instanceof String_ && $expr->dim->value === $key;
+    }
+
+    private static function isSameVariable(?Expr $first, ?Expr $second): bool
+    {
+        return $first instanceof Variable && $second instanceof Variable && $first->name === $second->name;
+    }
+
+    private static function isEscape(Expr $expr): bool
+    {
+        if ($expr instanceof FuncCall) {
+            return $expr->name instanceof Name
+                && \in_array($expr->name->toLowerString(), ['htmlspecialchars', 'htmlentities'], true);
+        }
+
+        if (!$expr instanceof StaticCall || !$expr->class instanceof Name || !$expr->name instanceof Identifier) {
+            return false;
+        }
+
+        /** @var string $class */
+        $class = $expr->class->getAttribute('resolvedName');
+
+        return \in_array(\strtolower($class . '::' . $expr->name->name), self::ESCAPING_METHODS, true);
+    }
+
+    /** What a JSON response is made of stays known to the object, so that it reaches what the controller returns */
+    private static function keepData(AfterExpressionAnalysisEvent $event, New_|MethodCall $call, string $method): void
+    {
+        $codebase = $event->getCodebase();
+        $source = $event->getStatementsSource();
+        $context = $event->getContext();
+        if (isset(self::$escaping[$context->calling_method_id ?? ''])
+            || $call->isFirstClassCallable()
+            || !$codebase->tracksTaintFlow($source)
+        ) {
+            return;
+        }
+
+        $types = $source->getNodeTypeProvider();
+        $argument = self::getDataArgument($call);
+        $data = $argument === null ? null : $types->getType($argument);
+        // Text is no list of matches, but the message of an error for example
+        if ($argument === null || $data === null || $data->parent_nodes === [] || $data->isString()) {
+            return;
+        }
+
+        $type = $types->getType($call);
+        $object = $call instanceof New_ ? $type : $types->getType($call->var);
+        if ($type === null || $object === null || !self::isResponseMethod($codebase, $object, $method)) {
+            return;
+        }
+
+        // Only the taint that the label sink asks for: the object reaches serialize(), a cast to string etc. too
+        $node = $codebase->getTaintNode($source, 'JSON data', new CodeLocation($source, $argument));
+        foreach ($data->parent_nodes as $parent) {
+            $codebase->addTaintPath($source, $parent, $node, '=', 0, TaintKind::ALL & ~TaintKind::INPUT_HTML);
+        }
+
+        $types->setType($call, $type->addParentNodes([$node->id => $node]));
+
+        // setData() returns the object, but the variable that it is called on has its own type
+        $name = $call instanceof MethodCall && $call->var instanceof Variable ? $call->var->name : null;
+        if (\is_string($name) && isset($context->vars_in_scope['$' . $name])) {
+            $context->vars_in_scope['$' . $name] = $context->vars_in_scope['$' . $name]->addParentNodes([$node->id => $node]);
+        }
+    }
+
+    /** The constructor and setData() have `$data` first */
+    private static function getDataArgument(New_|MethodCall $call): ?Expr
+    {
+        foreach ($call->getArgs() as $position => $argument) {
+            if (!$argument->unpack && ($argument->name->name ?? ($position === 0 ? 'data' : null)) === 'data') {
+                return $argument->value;
+            }
+        }
+
+        return null;
+    }
+
+    /** Whether the object runs the method of JsonResponse, not one of another class or an own one */
+    private static function isResponseMethod(Codebase $codebase, Union $object, string $method): bool
+    {
+        foreach ($object->getAtomicTypes() as $atomic) {
+            // getDeclaringMethodId() throws for a class that Psalm does not know
+            if (!$atomic instanceof TNamedObject
+                || !$codebase->classExists($atomic->value)
+                || \strtolower((string) $codebase->getDeclaringMethodId($atomic->value . '::' . $method)) !== self::RESPONSE . '::' . $method
+            ) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static function addSink(AfterExpressionAnalysisEvent $event, Expr $route): void
+    {
+        $controller = $route instanceof String_ ? self::$controllers[$route->value] ?? null : null;
+        $codebase = $event->getCodebase();
+        $source = $event->getStatementsSource();
+        if ($controller === null || !$codebase->tracksTaintFlow($source)) {
+            return;
+        }
+
+        $response = $codebase->getTaintReturnNode($source, $controller);
+        $location = $response?->code_location;
+        if ($response === null || $location === null) {
+            return;
+        }
+
+        // In the controller, as the label is to be escaped there, and as several forms can name the route
+        $sink = $codebase->addTaintSink('drupal:autocomplete label', $location, TaintKind::INPUT_HTML);
+        if ($sink === null) {
+            return;
+        }
+
+        $form = $codebase->getTaintNode($source, self::KEY, new CodeLocation($source, $route));
+        $label = $codebase->getTaintNode($source, 'label of a match', $location);
+        $codebase->addTaintPath($source, $response, $form);
+        // `#` is any integer: the matches are a list
+        $codebase->addTaintPath($source, $form, $label, 'arrayvalue-fetch-#');
+        $codebase->addTaintPath($source, $label, $sink, "arrayvalue-fetch-'label'");
+    }
+}

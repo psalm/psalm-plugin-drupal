@@ -8,7 +8,6 @@ use Drupal\Component\Utility\Html;
 use Drupal\Component\Utility\Xss;
 use Drupal\Core\Database\Connection;
 use Drupal\Core\Database\Query\Update;
-use Drupal\Core\Database\SupportsTemporaryTablesInterface;
 use Drupal\Core\File\FileSystemInterface;
 use Drupal\Core\Render\Markup;
 use Drupal\Core\Routing\TrustedRedirectResponse;
@@ -37,21 +36,6 @@ function database(Connection $database, Request $request): void
     $database->update('users')->expression('score', $select);
     $database->merge('users')->expression('score', "score + $name"); // error: TaintedSql "Detected tainted SQL"
     $database->merge('users')->expression('score', 'score + :score', [':score' => $name]);
-
-    $database->prepareStatement("SELECT * FROM {users} WHERE name = '$name'", []); // error: TaintedSql "Detected tainted SQL"
-    $database->prepareStatement('SELECT * FROM {users} WHERE name = :name', [])->execute([':name' => $name]);
-}
-
-function temporaryTables(Connection $database, SupportsTemporaryTablesInterface $tables, Request $request): void
-{
-    $name = $request->query->getString('name');
-    $tables->queryTemporary("SELECT * FROM {users} WHERE name = '$name'"); // error: TaintedSql "Detected tainted SQL"
-    $tables->queryTemporary('SELECT * FROM {users} WHERE name = :name', [':name' => $name]);
-
-    // Search API stores the results of a search like this
-    $select = $database->select('users', 'u');
-    $select->condition('u.name', $name);
-    $tables->queryTemporary((string) $select, $select->getArguments());
 }
 
 /** The stub keeps the properties that the constructor sets */

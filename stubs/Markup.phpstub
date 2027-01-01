@@ -61,6 +61,8 @@ class Html
      * @psalm-flow ($class) -> return
      * @psalm-taint-escape html
      * @psalm-taint-escape has_quotes
+     * @psalm-taint-escape html_attribute
+     * @psalm-taint-escape url_scheme
      */
     public static function getClass($class) {}
 
@@ -71,6 +73,8 @@ class Html
      * @psalm-flow ($id) -> return
      * @psalm-taint-escape html
      * @psalm-taint-escape has_quotes
+     * @psalm-taint-escape html_attribute
+     * @psalm-taint-escape url_scheme
      */
     public static function getId($id) {}
 
@@ -81,6 +85,8 @@ class Html
      * @psalm-flow ($id) -> return
      * @psalm-taint-escape html
      * @psalm-taint-escape has_quotes
+     * @psalm-taint-escape html_attribute
+     * @psalm-taint-escape url_scheme
      */
     public static function getUniqueId($id) {}
 }
@@ -116,6 +122,43 @@ class UrlHelper
      * @psalm-flow ($string) -> return
      * @psalm-taint-escape html
      * @psalm-taint-escape has_quotes
+     * @psalm-taint-escape url_scheme
      */
     public static function filterBadProtocol($string) {}
+}
+
+namespace Drupal\Core\Template;
+
+class Attribute implements \ArrayAccess, \IteratorAggregate, \Drupal\Component\Render\MarkupInterface
+{
+    // Without the constructor, Psalm reports no unset property of a subclass that has none
+    /** @param array $attributes */
+    public function __construct($attributes = []) {}
+
+    /**
+     * Core escapes names like values, but a space in a name still adds another attribute, such as an event handler.
+     * The URLs are sinks in Psalm\DrupalPlugin\Hooks\AttributeUrls.
+     *
+     * @param mixed $value
+     *
+     * @psalm-taint-sink html_attribute $name
+     */
+    public function offsetSet($name, $value): void {}
+
+    /**
+     * @param string $attribute
+     * @param string|array $value
+     * @return $this
+     *
+     * @psalm-taint-sink html_attribute $attribute
+     */
+    public function setAttribute($attribute, $value) {}
+
+    /**
+     * @return string
+     *
+     * @psalm-taint-escape html
+     * @psalm-taint-escape has_quotes
+     */
+    public function __toString() {}
 }

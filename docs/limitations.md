@@ -9,6 +9,7 @@ This page lists what Psalm with this plugin misses or gets wrong.
 - `hook_entity_type_alter()` and service providers can replace a class. The plugin gives the class of the definition. If a hook adds a handler or form that the definition does not name, you get the default class of core, or the declared type if core has no default.
 - `getLinkTemplate('edit-form')` stays `string|false` after the check, because Psalm does not track a literal name with a separator such as `-`.
 - A comparison of `id()` with `null` can be wrongly reported as impossible when the result of `isNew()` was saved in a variable before the entity changed, or when a configuration entity was made with `new` and not with `create()`.
+- A subclass of `Request`, `UploadedFile` or `Connection` without a constructor of its own gets no report for a property that is never set. See [the issue of Psalm](https://github.com/vimeo/psalm/issues/19091).
 
 ## Configuration values
 
@@ -23,6 +24,7 @@ This page lists what Psalm with this plugin misses or gets wrong.
 - Stored XSS is not found, because stored content is no input.
 - The value of a filter that is not exposed counts as input too, because whether a filter is exposed is configuration of the view.
 - An item of the value of a Views filter stays reported after `if (is_numeric($this->value['min']))` alone, because Psalm does not narrow an item of a mixed value there. `isset()` before it, in the same condition, helps.
+- Psalm does not report a `RedirectResponse` that is sent with `send()`, or a `SecuredRedirectResponse` whose `isSafe()` allows every URL, also if it loads its Symfony plugin. See [issue #122](https://github.com/psalm/psalm-plugin-drupal/issues/122).
 - Keys that are assigned later, such as `$build['#pre_render'][] = $x`, are not checked.
 - A form whose route only has `_entity_access` or `_custom_access` counts as a form for visitors.
 - A header of a `Response` that is set after the constructor, as with `$response->headers->set()`, is not read.

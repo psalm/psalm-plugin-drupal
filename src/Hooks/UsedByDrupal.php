@@ -37,6 +37,18 @@ final class UsedByDrupal implements AfterCodebasePopulatedInterface
     /** Only in quotes: a comment that mentions a class does not use it */
     private const IN_ANNOTATION = '/"\\\\?(Drupal\\\\\w+\\\\[\w\\\\]+)(?:::(\w+))?"/';
 
+    /** `callback: Class::method` or `callback: [Class, method]` of a constraint */
+    private const IN_SCHEMA = '/^[^#\n]*\bcallback:[\s["\'-]*\\\\?(Drupal\\\\\w+\\\\[\w\\\\]+)(?:::|["\']?\s*(?:,|\n\s*-)\s*["\']?)(\w+)/m';
+
+    /** Core calls these on services that it gets from the container by an ID that it does not know */
+    private const ON_TAGGED_SERVICES = [
+        'Drupal\Core\Cache\Context\CalculatedCacheContextInterface::getLabel',
+        'Drupal\Core\Cache\Context\CalculatedCacheContextInterface::getContext',
+        'Drupal\Core\Cache\Context\CalculatedCacheContextInterface::getCacheableMetadata',
+        'Drupal\Core\Plugin\Context\ContextProviderInterface::getRuntimeContexts',
+        'Drupal\Core\Plugin\Context\ContextProviderInterface::getAvailableContexts',
+    ];
+
     private const HOOK = 'drupal\core\hook\attribute\hook';
     private const COMMAND = 'symfony\component\console\attribute\ascommand';
     private const ROUTE = 'symfony\component\routing\attribute\route';
@@ -108,6 +120,20 @@ final class UsedByDrupal implements AfterCodebasePopulatedInterface
 
             foreach (Project::glob($directory . '/*.yml') as $file) {
                 self::referenceNamedClasses($codebase, self::IN_YAML, $file, $file);
+            }
+
+            foreach (Project::glob($directory . '/config/schema/*.yml') as $file) {
+                $text = \str_replace('\\\\', '\\', (string) \file_get_contents($file));
+                \preg_match_all(self::IN_SCHEMA, $text, $matches, \PREG_SET_ORDER);
+                foreach ($matches as $match) {
+                    $codebase->methodExists($match[1] . '::' . $match[2], source_file_path: $file);
+                }
+            }
+        }
+
+        if ($core !== null && $is_core_analyzed) {
+            foreach (self::ON_TAGGED_SERVICES as $method) {
+                $codebase->methodExists($method, source_file_path: $core . '/core.services.yml');
             }
         }
     }
@@ -182,6 +208,7 @@ final class UsedByDrupal implements AfterCodebasePopulatedInterface
         $core = self::$project->core ?? null;
         // Drupal discovers nothing by its place in this namespace
         if ($namespace[0] === 'Drupal' && $extension === 'Core' && $core !== null) {
+            self::referenceProperties($codebase, $storage, $file, $core . '/core.services.yml');
             self::referenceSubscriber($codebase, $storage, $core . '/core.services.yml');
         }
 

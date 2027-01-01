@@ -5,3 +5,9 @@ services:
     class: Drupal\Core\EventSubscriber\GuestSubscriber
   guest_logger:
     class: Drupal\Core\EventSubscriber\GuestLogger
+  cache_context.guest:
+    class: Drupal\Core\Cache\Context\CalculatedCacheContextInterface
+  guest.context:
+    class: Drupal\Core\Plugin\Context\ContextProviderInterface
+  guest.constraint:
+    class: Drupal\Core\Validation\GuestConstraint

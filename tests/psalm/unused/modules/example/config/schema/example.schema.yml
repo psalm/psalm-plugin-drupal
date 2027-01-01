@@ -1,0 +1,21 @@
+# callback: \Drupal\example\SchemaCallbacks\Mentioned::validate
+example.settings:
+  type: config_object
+  mapping:
+    size:
+      type: string
+      constraints:
+        Callback:
+          callback: ['\Drupal\example\SchemaCallbacks\Size', validate]
+    unit:
+      type: string
+      constraints:
+        Choice:
+          callback: 'Drupal\example\SchemaCallbacks\Size::getUnits'
+    color:
+      type: string
+      constraints:
+        Callback:
+          callback:
+            - '\Drupal\example\SchemaCallbacks\Size'
+            - validateColor

@@ -315,6 +315,23 @@ final class Project
     }
 
     /**
+     * @return array<array-key, string> route => its controller, `class::method` in lower case
+     */
+    public function getRouteControllers(): array
+    {
+        $controllers = [];
+        foreach ($this->getRouting() as $content) {
+            unset($content['route_callbacks']);
+            foreach (\array_filter($content, \is_array(...)) as $name => $route) {
+                $defaults = self::getArray($route, 'defaults') ?? [];
+                $controllers[$name] = $this->resolveCallbacks([$defaults['_controller'] ?? null])[0] ?? null;
+            }
+        }
+
+        return \array_filter($controllers, \is_string(...));
+    }
+
+    /**
      * The methods that routes name, also those that get no parameter of the path
      *
      * @return array<string, list<string>> routing file => `class::method` in lower case

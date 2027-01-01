@@ -116,3 +116,63 @@ example.named:
     _controller: 'Drupal\example\Controller\NamedController::build'
   requirements:
     _permission: 'use example'
+example.autocomplete.inline:
+  path: '/autocomplete/inline'
+  defaults:
+    _controller: '\Drupal\example\Autocomplete\MatchController::inline'
+  requirements:
+    _permission: 'use example'
+example.autocomplete.loop:
+  path: '/autocomplete/loop/{name}'
+  defaults:
+    _controller: '\Drupal\example\Autocomplete\MatchController::loop'
+  requirements:
+    _permission: 'use example'
+example.autocomplete.keyed:
+  path: '/autocomplete/keyed/{name}'
+  defaults:
+    _controller: '\Drupal\example\Autocomplete\MatchController::keyed'
+  requirements:
+    _permission: 'use example'
+example.autocomplete.helper:
+  path: '/autocomplete/helper'
+  defaults:
+    _controller: '\Drupal\example\Autocomplete\MatchController::helper'
+  requirements:
+    _permission: 'use example'
+example.autocomplete.silent:
+  path: '/autocomplete/silent'
+  defaults:
+    _controller: '\Drupal\example\Autocomplete\MatchController::silent'
+  requirements:
+    _permission: 'use example'
+example.autocomplete.by_reference:
+  path: '/autocomplete/by_reference'
+  defaults:
+    _controller: '\Drupal\example\Autocomplete\MatchController::byReference'
+  requirements:
+    _permission: 'use example'
+example.autocomplete.by_key:
+  path: '/autocomplete/by_key'
+  defaults:
+    _controller: '\Drupal\example\Autocomplete\MatchController::byKey'
+  requirements:
+    _permission: 'use example'
+example.autocomplete.unnamed:
+  path: '/autocomplete/unnamed'
+  defaults:
+    _controller: '\Drupal\example\Autocomplete\MatchController::unnamed'
+  requirements:
+    _permission: 'use example'
+example.autocomplete.replaced:
+  path: '/autocomplete/replaced'
+  defaults:
+    _controller: '\Drupal\example\Autocomplete\MatchController::replaced'
+  requirements:
+    _permission: 'use example'
+example.autocomplete.appended:
+  path: '/autocomplete/appended'
+  defaults:
+    _controller: '\Drupal\example\Autocomplete\MatchController::appended'
+  requirements:
+    _permission: 'use example'

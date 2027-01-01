@@ -40,6 +40,7 @@ final class Plugin implements
         Hooks\UrlTaints::class,
         Hooks\RedirectSinks::class,
         Hooks\RenderArraySinks::class,
+        Hooks\AutocompleteSinks::class,
         Hooks\PlaceholderTaints::class,
         Hooks\CallbackReferences::class,
         Hooks\RequiredParameters::class,
@@ -108,6 +109,7 @@ final class Plugin implements
         Hooks\CallbackReferences::configure($project);
         Hooks\RouteParameterTaints::configure($project);
         Hooks\FormValueTaints::configure($project);
+        Hooks\AutocompleteSinks::configure($project);
         Hooks\UsedByDrupal::configure($project);
         Hooks\EntityHandlerTypes::configure($entity_types);
         Hooks\EntityFieldTypes::configure($entity_types, $registration->codebase);

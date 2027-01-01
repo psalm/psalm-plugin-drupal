@@ -26,4 +26,5 @@ This page lists what Psalm with this plugin misses or gets wrong.
 - Keys that are assigned later, such as `$build['#pre_render'][] = $x`, are not checked.
 - A form whose route only has `_entity_access` or `_custom_access` counts as a form for visitors.
 - A header of a `Response` that is set after the constructor, as with `$response->headers->set()`, is not read.
+- The `label` of an autocomplete response is only checked for a route in `*.routing.yml` and a form that Psalm analyzes. A route of a `#[Route]` attribute is not.
 - No report does not prove that the code is secure.

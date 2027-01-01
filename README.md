@@ -103,12 +103,13 @@ Only a schema with the constraint `FullyValidatable`, such as `system.cron`, tel
 | parameters of a path, as arguments of controllers and forms | parameters converted to an object |
 | values of forms | forms that configure the site |
 | names and types of uploaded files | configuration and stored content |
+| values of filters and arguments of Views, in SQL | operators and choices from a list |
 
 | Reported | Not reported |
 |---|---|
 | `Markup::create()`, `FormattableMarkup`, `Response` | `#markup`, `#prefix`, `#suffix`: the renderer filters them |
 | the text of `t()` and `TranslatableMarkup`, and their `@`, `%` and `:` arguments in SQL | those arguments in HTML, unless `@` or `%` holds markup: core escapes them |
-| `Connection::query()`, `prepareStatement()`, `queryTemporary()`, `where()`, `having()`, `addExpression()`, `expression()`, joins, `new UpsertUpdateExpression()` | placeholders and `condition()` |
+| `Connection::query()`, `prepareStatement()`, `queryTemporary()`, `where()`, `having()`, `addExpression()`, `expression()`, joins, `new UpsertUpdateExpression()`, `addWhereExpression()` and `addHavingExpression()` of Views | placeholders and `condition()` |
 | `#template` of an `inline_template` | its `#context` |
 | `Response` with another type or without one | `JsonResponse`, and a `Response` whose constructor gets an attachment or the type `text/plain`, `text/csv`, `text/css`, `application/json` or `application/pdf` |
 | `#pre_render`, `#lazy_builder` and other callbacks in a render array | |
@@ -143,6 +144,7 @@ These count as used:
 - A configuration value can have another type than the plugin says, because Drupal does not cast the overrides in `settings.php` and of modules, and the plugin does not read `hook_config_schema_info_alter()`.
 - The name of a configuration object is lost in a property or parameter declared as `ImmutableConfig`, and its values are `mixed`. `@var ImmutableConfig<'system.site'>` keeps it.
 - Stored XSS is not found, because stored content is no input.
+- The value of a filter that is not exposed counts as input too, because whether a filter is exposed is configuration of the view.
 - Keys that are assigned later, such as `$build['#pre_render'][] = $x`, are not checked.
 - A form whose route only has `_entity_access` or `_custom_access` counts as a form for visitors.
 - A header of a `Response` that is set after the constructor, as with `$response->headers->set()`, is not read.

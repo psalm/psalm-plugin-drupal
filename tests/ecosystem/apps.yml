@@ -54,6 +54,7 @@ paths:
   "src/Hooks/RouteParameterTaints.php": taint
   "src/Hooks/FormValueTaints.php": taint forms
   "src/Hooks/RenderArraySinks.php": taint forms
+  "src/Hooks/ViewsQuerySinks.php": taint
   "src/Hooks/CallbackReferences.php": forms
   "src/Hooks/UsedByDrupal.php": plugins
   "src/Hooks/InitializedByDrupal.php": forms plugins
@@ -67,6 +68,7 @@ paths:
   "stubs/File.phpstub": taint
   "stubs/Markup.phpstub": taint
   "stubs/Request.phpstub": taint
+  "stubs/Views.phpstub": taint
 
 apps:
   - name: niklan-net

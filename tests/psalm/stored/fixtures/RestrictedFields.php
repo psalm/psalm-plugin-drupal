@@ -72,6 +72,8 @@ function replaced_constraints(Shelf $shelf): void
     Markup::create($shelf->get('variable_method_last')->title);
     Markup::create($shelf->get('item_replaced_last')->title);
     Markup::create($shelf->get('replaced_by_choice')->title);
+    Markup::create($shelf->get('replaced_by_normalizer')->title);
+    Markup::create($shelf->get('replaced_by_any_text')->title); // error: TaintedStoredHtml
     Markup::create($shelf->get('emptied')->title); // error: TaintedStoredHtml
     Markup::create($shelf->get('item_shared')->title);
     Markup::create($shelf->get('own_setter')->title);

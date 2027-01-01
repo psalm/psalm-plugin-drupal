@@ -68,6 +68,12 @@ abstract class Shelf extends ContentEntityBase
         $fields['replaced_by_choice'] = BaseFieldDefinition::create('link')
             ->addPropertyConstraints('title', ['AllowedValues' => ['choices' => ['North', 'South']]])
             ->setPropertyConstraints('title', ['Choice' => ['choices' => ['North', 'South']]]);
+        $fields['replaced_by_normalizer'] = BaseFieldDefinition::create('link')
+            ->addPropertyConstraints('title', ['AllowedValues' => ['choices' => ['North', 'South']]])
+            ->setPropertyConstraints('title', ['NotBlank' => ['normalizer' => 'trim']]);
+        $fields['replaced_by_any_text'] = BaseFieldDefinition::create('link')
+            ->addPropertyConstraints('title', ['AllowedValues' => ['choices' => ['North', 'South']]])
+            ->setPropertyConstraints('title', ['NotBlank' => [], 'Length' => ['max' => 32]]);
         $fields['emptied'] = BaseFieldDefinition::create('link')
             ->addPropertyConstraints('title', ['AllowedValues' => ['choices' => ['North', 'South']]])
             ->setPropertyConstraints('title', ['Choice' => ['choices' => ['North', 'South']]])

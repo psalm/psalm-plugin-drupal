@@ -37,7 +37,7 @@ final class DefinitionFile
     /** The constraints that allow no free text */
     private const RESTRICTIONS = ['AllowedValues', 'UserName'];
 
-    /** Constraints that allow any text. Another one can also be a list of values, such as `Choice`. */
+    /** Constraints that allow any text, unless an option says more. Another one can be a list of values, such as `Choice`. */
     private const NO_RESTRICTIONS = ['Length', 'NotBlank', 'NotNull'];
 
     private function __construct(
@@ -258,9 +258,7 @@ final class DefinitionFile
 
             // setPropertyConstraints() replaces what earlier calls said of the property. But if this or a later call may
             // restrict the text in another way, the earlier calls still count.
-            $constraints = ($arguments[1]->unpack ?? true) ? null : $arguments[1]->value;
-            $is_free = $constraints instanceof Array_
-                && \array_diff(self::getKeys($constraints), self::NO_RESTRICTIONS) === [];
+            $is_free = !($arguments[1]->unpack ?? true) && self::allowsAnyText($arguments[1]->value);
             if ($property !== null && ($method === 'setPropertyConstraints' || !$is_free)) {
                 $replaced[$property] ??= $is_free && $is_known;
             }
@@ -301,6 +299,27 @@ final class DefinitionFile
         }
 
         return $is_property ? [$name ?? ''] : Definition::MAIN_PROPERTIES;
+    }
+
+    private static function allowsAnyText(Expr $constraints): bool
+    {
+        if (!$constraints instanceof Array_) {
+            return false;
+        }
+
+        foreach ($constraints->items as $item) {
+            if (!\in_array(self::getString($item->key), self::NO_RESTRICTIONS, true) || !$item->value instanceof Array_) {
+                return false;
+            }
+
+            foreach ($item->value->items as $option) {
+                if (self::getString($option->key) !== 'max' || !$option->value instanceof Int_ || $option->value->value < 1) {
+                    return false;
+                }
+            }
+        }
+
+        return true;
     }
 
     /**

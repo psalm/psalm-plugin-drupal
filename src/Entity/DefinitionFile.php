@@ -206,20 +206,44 @@ final class DefinitionFile
 
         $type = self::getString($expr->getArgs()[0]->value ?? null);
 
-        return $type === null ? null : new Definition($type, $target, $has_class, self::getRestricted($calls));
+        if ($type === null) {
+            return null;
+        }
+
+        // A subclass can have a setter that does not replace
+        $is_known = $expr->class->toString() === 'Drupal\Core\Field\BaseFieldDefinition' && self::keepsItem($calls);
+
+        return new Definition($type, $target, $has_class, self::getRestricted($calls, $is_known));
+    }
+
+    /**
+     * Whether the calls leave alone the definition of the items, which has the constraints of the properties
+     *
+     * @param list<MethodCall> $calls
+     */
+    private static function keepsItem(array $calls): bool
+    {
+        foreach ($calls as $call) {
+            $method = $call->name instanceof Identifier ? $call->name->name : '';
+            if (\preg_match('/^(?:set|add)(?:PropertyConstraints$|(?!(?i)PropertyConstraints|ItemDefinition))/', $method) !== 1) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**
      * The properties that hold no free text
      *
      * @param list<MethodCall> $calls that change a definition, the last one first
+     * @param bool $is_known whether nothing else can change the constraints of a property
      * @return list<string>
      */
-    private static function getRestricted(array $calls): array
+    private static function getRestricted(array $calls, bool $is_known): array
     {
         $restricted = [];
         $replaced = [];
-        $is_known = true;
         foreach ($calls as $call) {
             $method = $call->name instanceof Identifier ? $call->name->name : '';
             $arguments = $call->isFirstClassCallable() ? [] : $call->getArgs();
@@ -237,9 +261,8 @@ final class DefinitionFile
                 $replaced[$property] ??= $is_read && $is_known;
             }
 
-            // Any other method that can change the constraints of a property, or that leaves the definition, is not read
-            $is_known = $is_known && ($property !== null
-                || \preg_match('/^(?:set|add)(?!PropertyConstraints|ItemDefinition)/i', $method) === 1);
+            // Without its name, it can be any property
+            $is_known = $is_known && (!$is_property || $property !== null);
         }
 
         return $restricted;

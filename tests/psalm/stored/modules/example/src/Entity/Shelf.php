@@ -9,6 +9,7 @@ use Drupal\Core\Entity\ContentEntityBase;
 use Drupal\Core\Entity\EntityTypeInterface;
 use Drupal\Core\Field\BaseFieldDefinition;
 use Drupal\Core\StringTranslation\TranslatableMarkup;
+use Drupal\example\Field\MergingBaseFieldDefinition;
 
 #[ContentEntityType(id: 'example_shelf', label: new TranslatableMarkup('Shelf'), entity_keys: ['id' => 'id', 'bundle' => 'shop'])]
 abstract class Shelf extends ContentEntityBase
@@ -64,6 +65,15 @@ abstract class Shelf extends ContentEntityBase
             ->addPropertyConstraints('title', ['AllowedValues' => ['choices' => ['North', 'South']]])
             ->setPropertyConstraints('title', ['Length' => ['max' => 32]])
             ->setItemDefinition($fields['shop']->getItemDefinition());
+        $item = $fields['shop']->getItemDefinition();
+        $fields['item_shared'] = BaseFieldDefinition::create('link')
+            ->addPropertyConstraints('title', ['AllowedValues' => ['choices' => ['North', 'South']]])
+            ->setItemDefinition($item)
+            ->setPropertyConstraints('title', ['Length' => ['max' => 32]])
+            ->setLabel((string) $item->addConstraint('ComplexData', ['properties' => ['title' => self::DIRECTIONS]])->getLabel());
+        $fields['own_setter'] = MergingBaseFieldDefinition::create('link')
+            ->addPropertyConstraints('title', ['AllowedValues' => ['choices' => ['North', 'South']]])
+            ->setPropertyConstraints('title', ['Length' => ['max' => 32]]);
         $fields['constant_first'] = BaseFieldDefinition::create('link')
             ->addPropertyConstraints('title', ['AllowedValues' => ['choices' => ['North', 'South']]])
             ->setPropertyConstraints(self::TITLE, self::DIRECTIONS)

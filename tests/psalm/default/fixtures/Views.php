@@ -167,6 +167,91 @@ final class Name extends ArgumentPluginBase
     }
 }
 
+/** The query of a backend that is no SQL database */
+abstract class RemoteQuery extends QueryPluginBase
+{
+}
+
+/** A handler of that backend: its value does not reach the SQL of a view */
+class RemoteFilter extends FilterPluginBase
+{
+    /** @var RemoteQuery */
+    // Reported for the subclass too
+    // error: NonInvariantDocblockPropertyType
+    // error: NonInvariantDocblockPropertyType
+    public $query;
+
+    public function load(): void
+    {
+        \Drupal::database()->query('SELECT ' . (string) $this->value);
+    }
+}
+
+final class RemoteChildFilter extends RemoteFilter
+{
+    public function count(): void
+    {
+        \Drupal::database()->query('SELECT COUNT(*) FROM node WHERE nid = ' . (string) $this->value);
+    }
+}
+
+final class RemoteName extends ArgumentPluginBase
+{
+    /** @var RemoteQuery|null */
+    // error: NonInvariantDocblockPropertyType
+    public $query;
+
+    public function load(): void
+    {
+        \Drupal::database()->query('SELECT ' . (string) $this->argument);
+    }
+}
+
+/** Only the SQL taint goes: a source that the handler declares itself stays */
+final class RemoteLabel extends ArgumentPluginBase
+{
+    /** @var RemoteQuery */
+    // error: NonInvariantDocblockPropertyType
+    public $query;
+
+    /**
+     * @var string|null
+     *
+     * @psalm-taint-source html
+     */
+    public $argument = null;
+
+    public function load(): void
+    {
+        Markup::create((string) $this->argument); // error: TaintedHtml "Detected tainted HTML"
+    }
+}
+
+final class LocalName extends ArgumentPluginBase
+{
+    /** @var Sql */
+    // error: NonInvariantDocblockPropertyType
+    public $query;
+
+    public function load(): void
+    {
+        \Drupal::database()->query('SELECT ' . (string) $this->argument); // error: TaintedSql "Detected tainted SQL"
+    }
+}
+
+/** An interface may be the SQL query */
+final class UnknownBackend extends FilterPluginBase
+{
+    /** @var \Drupal\views\Plugin\views\ViewsPluginInterface */
+    // error: NonInvariantDocblockPropertyType
+    public $query;
+
+    public function load(): void
+    {
+        \Drupal::database()->query('SELECT ' . (string) $this->value); // error: TaintedSql "Detected tainted SQL"
+    }
+}
+
 /** @psalm-taint-escape sql_in_quotes */
 function quoted(string $value): string
 {

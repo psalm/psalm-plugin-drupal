@@ -103,7 +103,7 @@ Only a schema with the constraint `FullyValidatable`, such as `system.cron`, tel
 | parameters of a path, as arguments of controllers and forms | parameters converted to an object |
 | values of forms | forms that configure the site |
 | names and types of uploaded files | configuration and stored content |
-| values of filters and arguments of Views, in SQL | operators and choices from a list |
+| values of filters and arguments of Views, in SQL | operators and choices from a list, and handlers whose `$query` is declared as the query of another backend |
 
 | Reported | Not reported |
 |---|---|

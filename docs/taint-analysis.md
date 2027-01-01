@@ -10,6 +10,7 @@
 | parameters of a path, as arguments of controllers and forms | parameters converted to an object |
 | values of forms | forms that configure the site |
 | names and types of uploaded files | configuration and stored content |
+| values of filters and arguments of Views, in SQL | operators and choices from a list, and handlers whose `$query` is declared as the query of another backend |
 
 A form configures the site if it extends `ConfigFormBase`, belongs to a plugin or to a configuration entity, or if all of its routes ask for a permission with `restrict access: true`. The routes of the forms that extend it count too. The Drupal security team does not treat what such a permission allows as a vulnerability.
 
@@ -19,7 +20,7 @@ A form configures the site if it extends `ConfigFormBase`, belongs to a plugin o
 |---|---|
 | `Markup::create()`, `FormattableMarkup`, `Response` | `#markup`, `#prefix`, `#suffix`: the renderer filters them |
 | the text of `t()` and `TranslatableMarkup`, and their `@`, `%` and `:` arguments in SQL | those arguments in HTML, unless `@` or `%` holds markup: core escapes them |
-| `Connection::query()`, `prepareStatement()`, `queryTemporary()`, `where()`, `having()`, `addExpression()`, `expression()`, joins, `new UpsertUpdateExpression()` | placeholders and `condition()` |
+| `Connection::query()`, `prepareStatement()`, `queryTemporary()`, `where()`, `having()`, `addExpression()`, `expression()`, joins, `new UpsertUpdateExpression()`, `addWhereExpression()` and `addHavingExpression()` of Views | placeholders and `condition()` |
 | `#template` of an `inline_template` | its `#context` |
 | `Response` with another type or without one | `JsonResponse`, and a `Response` whose constructor gets an attachment or the type `text/plain`, `text/csv`, `text/css`, `application/json` or `application/pdf` |
 | `#pre_render`, `#lazy_builder` and other callbacks in a render array | |

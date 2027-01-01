@@ -60,7 +60,7 @@ final class NumericViewsValues implements AfterExpressionAnalysisInterface
         $types = $source->getNodeTypeProvider();
         $type = $types->getType($expr);
         // int, float and numeric strings only, so not mixed, string, bool or null
-        // @todo-by https://github.com/vimeo/psalm/issues/19099 remove this limitation: an item of a mixed value stays reported after is_numeric() alone, as Psalm only narrows it after isset()
+        // @todo-by https://github.com/vimeo/psalm/issues/19099 remove this limitation: an item of a mixed value stays reported after is_numeric() alone, as Psalm does not narrow it without isset() or !empty() before
         if ($type === null || $type->parent_nodes === [] || !$codebase->isTypeContainedByType($type, Type::getNumeric())) {
             return null;
         }

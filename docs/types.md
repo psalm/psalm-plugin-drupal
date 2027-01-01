@@ -27,6 +27,7 @@ The plugin:
 ```php
 $storage = $entity_type_manager->getStorage('node'); // NodeStorage<Node>
 $node = $storage->load(1);                           // Node|null
+$entity_type_manager->getViewBuilder('node');        // NodeViewBuilder
 
 $node->title->value;         // string|null
 $node->get('uid')->entity;   // User|null

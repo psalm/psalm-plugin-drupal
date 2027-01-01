@@ -221,11 +221,11 @@ final class DefinitionFile
         $replaced = [];
         $is_known = true;
         foreach ($calls as $call) {
-            $method = $call->name instanceof Identifier ? $call->name->toLowerString() : null;
+            $method = $call->name instanceof Identifier ? $call->name->name : '';
             $arguments = $call->isFirstClassCallable() ? [] : $call->getArgs();
-            $is_property = $method === 'addpropertyconstraints' || $method === 'setpropertyconstraints';
+            $is_property = $method === 'addPropertyConstraints' || $method === 'setPropertyConstraints';
             $property = $is_property ? self::getString($arguments[0]->value ?? null) : null;
-            if ($method !== null && ($property === null || !($replaced[$property] ?? false))) {
+            if ($property === null || !($replaced[$property] ?? false)) {
                 $restricted = [...$restricted, ...self::getRestrictedBy($method, $arguments)];
             }
 
@@ -233,12 +233,14 @@ final class DefinitionFile
             // read, it may say the same again, so the earlier calls still count.
             $constraints = ($arguments[1]->unpack ?? true) ? null : $arguments[1]->value;
             $is_read = $constraints instanceof Array_ && !\in_array(null, self::getKeys($constraints), true);
-            if ($property !== null && ($method === 'setpropertyconstraints' || !$is_read)) {
+            if ($property !== null && ($method === 'setPropertyConstraints' || !$is_read)) {
                 $replaced[$property] ??= $is_read && $is_known;
             }
 
-            // Without the name of the method or of the property, it can be about any property
-            $is_known = $is_known && $method !== null && (!$is_property || $property !== null);
+            // Without the name of the property, or with a method in a variable or in another case, it can be any property
+            $is_known = $is_known && ($is_property
+                ? $property !== null
+                : $method !== '' && !\str_ends_with(\strtolower($method), 'propertyconstraints'));
         }
 
         return $restricted;
@@ -247,7 +249,6 @@ final class DefinitionFile
     /**
      * The properties of which a method that changes a definition says that they hold no free text
      *
-     * @param string $method in lower case
      * @param array<Node\Arg> $arguments
      * @return list<string>
      */
@@ -256,16 +257,16 @@ final class DefinitionFile
         $first = $arguments[0]->value ?? null;
         $second = $arguments[1]->value ?? null;
         $name = self::getString($first);
-        $is_property = $method === 'addpropertyconstraints' || $method === 'setpropertyconstraints';
+        $is_property = $method === 'addPropertyConstraints' || $method === 'setPropertyConstraints';
         $constraints = match (true) {
             $is_property => self::getKeys($second),
-            $method === 'addconstraint' => [$name],
-            $method === 'setconstraints' => self::getKeys($first),
+            $method === 'addConstraint' => [$name],
+            $method === 'setConstraints' => self::getKeys($first),
             default => [],
         };
 
         // Core sets `is_ascii` for machine names and MIME types
-        $is_ascii = $method === 'setsetting'
+        $is_ascii = $method === 'setSetting'
             && $name === 'is_ascii'
             && $second instanceof ConstFetch
             && $second->name->toLowerString() === 'true';

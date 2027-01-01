@@ -52,7 +52,8 @@ abstract class Shelf extends ContentEntityBase
             ->setPropertyConstraints('title', ['Length' => ['max' => 32]])
             ->setPropertyConstraints(self::TITLE, ['AllowedValues' => ['choices' => ['North', 'South']]]);
         $fields['other_case_last'] = BaseFieldDefinition::create('link')
-            ->addPropertyConstraints('title', ['Length' => ['max' => 32]])
+            ->addPropertyConstraints('title', ['AllowedValues' => ['choices' => ['North', 'South']]])
+            ->setPropertyConstraints('title', ['Length' => ['max' => 32]])
             ->SetPropertyConstraints('title', ['AllowedValues' => ['choices' => ['North', 'South']]]);
         $setter = 'setPropertyConstraints';
         $fields['variable_method_last'] = BaseFieldDefinition::create('link')

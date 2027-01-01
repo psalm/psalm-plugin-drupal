@@ -287,6 +287,20 @@ final class UsedByDrupal implements AfterCodebasePopulatedInterface
                 $codebase->addReferenceToFunctionLike(\strtolower($storage->name) . '::' . $name, file_path: $info);
             }
         }
+
+        // A trait has other public methods than listeners, so the class or the trait must name the method
+        foreach ($storage->declaring_method_ids as $name => $method_id) {
+            $trait = $codebase->classlike_storage_provider->get($method_id->fq_class_name);
+            if (!$trait->is_trait || $storage->location === null || $trait->location === null) {
+                continue;
+            }
+
+            $text = $codebase->getFileContents($storage->location->file_path)
+                . $codebase->getFileContents($trait->location->file_path);
+            if (self::isPublic($codebase, $storage, $name) && \preg_match('/[\'"]' . $name . '[\'"]/i', $text) === 1) {
+                $codebase->methodExists($storage->name . '::' . $name, source_file_path: $info);
+            }
+        }
     }
 
     private static function referenceProperties(

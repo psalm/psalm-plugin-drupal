@@ -12,13 +12,13 @@ fail() {
     exit 1
 }
 
-# The detection of unused code, the project directories, the ignored paths and the plugins with their options in
-# psalm.xml, one per line
+# Two options of Psalm, the project directories, the ignored paths and the plugins with their options in psalm.xml, one
+# per line
 config() {
     # shellcheck disable=SC2016 # the variables are PHP's
     php -r '
         $xml = simplexml_load_file("psalm.xml");
-        echo "findUnusedCode $xml[findUnusedCode]\n";
+        echo "findUnusedCode $xml[findUnusedCode], ensureOverrideAttribute $xml[ensureOverrideAttribute]\n";
         foreach ($xml->projectFiles->children() as $path) {
             if ($path->getName() !== "ignoreFiles") echo "source $path[name]\n";
         }
@@ -99,7 +99,7 @@ while IFS= read -r -d '' file; do
 done < <(git -C "$root" ls-tree -r -z --name-only "${ref:-HEAD}" -- composer.json src stubs)
 [ "$count" -gt 0 ] || fail "no tracked files of the plugin to look for"
 
-expected='findUnusedCode false
+expected='findUnusedCode false, ensureOverrideAttribute false
 source web/modules/custom
 source web/themes
 source web/profiles
@@ -119,6 +119,12 @@ check_report
 sed -i.bak 's/findUnusedCode="false"/findUnusedCode="true"/' psalm.xml
 grep -qF 'findUnusedCode="true"' psalm.xml || fail "could not turn on the detection of unused code"
 check_report
+
+# Turned on as in docs/configuration.md, Psalm asks for the attribute
+sed -i.bak 's/ensureOverrideAttribute="false"/ensureOverrideAttribute="true"/' psalm.xml
+report=$(vendor/bin/psalm --no-cache --no-progress --output-format=text) || true
+grep -qF MissingOverrideAttribute <<<"$report" || fail "Psalm did not ask for #[\\Override]: $report"
+mv psalm.xml.bak psalm.xml
 
 # Drush includes the files with its functions itself. Drupal 11 only, as Drush does not install with Drupal 12.0.
 if [ "$major" = 11 ]; then
@@ -164,7 +170,7 @@ cp composer.json "$tmp/scaffold"
 autoload web/ ''
 vendor/bin/psalm --init --force --error-level=1
 written=$(config)
-[[ $written = 'findUnusedCode false
+[[ $written = 'findUnusedCode false, ensureOverrideAttribute false
 source web
 ignore vendor
 plugin Psalm\DrupalPlugin\Plugin' ]] || fail "init for a named web/ wrote: $written"
@@ -179,7 +185,7 @@ output=$(vendor/bin/psalm --init --force --error-level=1)
 echo "$output"
 grep -qF 'No custom directory in web/modules, web/themes or web/profiles.' <<<"$output" ||
     fail "init did not say that there is no custom directory"
-expected='findUnusedCode false
+expected='findUnusedCode false, ensureOverrideAttribute false
 source web/modules
 source web/themes
 source web/profiles
@@ -202,7 +208,7 @@ mkdir -p themes/custom
 autoload core/ modules/
 output=$(vendor/bin/psalm --init --force --error-level=1)
 echo "$output"
-expected='findUnusedCode false
+expected='findUnusedCode false, ensureOverrideAttribute false
 source core
 source modules
 source themes/custom
@@ -216,7 +222,8 @@ configDirectory config/common'
 written=$(config)
 [ "$written" = "$expected" ] || fail "init for Drupal in the project directory wrote: $written"
 vendor/bin/psalm --init . --force --error-level=1
-grep -qxF 'findUnusedCode false' <<<"$(config)" || fail "init of the whole project directory turned on unused code"
+grep -qxF 'findUnusedCode false, ensureOverrideAttribute false' <<<"$(config)" ||
+    fail "init of the whole project directory lost the options for Drupal"
 
 # Drupal in the project directory without index.php, where Psalm alone lists core
 mkdir -p "$tmp/site/core/lib" "$tmp/site/modules/custom"
@@ -226,7 +233,7 @@ composer init --quiet --name=drupal/site
 composer config repositories.plugin "$repository"
 composer require --quiet --dev psalm/plugin-drupal
 vendor/bin/psalm --init --error-level=1
-expected='findUnusedCode false
+expected='findUnusedCode false, ensureOverrideAttribute false
 source modules/custom
 ignore vendor
 ignore modules/custom/**/tests
@@ -241,7 +248,7 @@ written=$(config)
 # composer.json names modules, and its "" path adds the guess of Psalm, which lists core
 autoload modules/ ''
 vendor/bin/psalm --init --force --error-level=1
-expected='findUnusedCode false
+expected='findUnusedCode false, ensureOverrideAttribute false
 source modules
 source modules/custom
 ignore vendor
@@ -268,7 +275,7 @@ vendor/bin/psalm --init --error-level=1 || fail "init failed in the repository o
 grep -qxF 'source example.module' <<<"$(config)" || fail "init did not list the module file"
 autoload modules/example_ui/src/
 vendor/bin/psalm --init --force --error-level=1
-expected='findUnusedCode false
+expected='findUnusedCode false, ensureOverrideAttribute false
 source modules/example_ui/src
 source modules
 source example_top
@@ -280,10 +287,12 @@ plugin Psalm\DrupalPlugin\Plugin'
 written=$(config)
 [ "$written" = "$expected" ] || fail "init for the repository of a module wrote: $written"
 vendor/bin/psalm --init . --force --error-level=1
-grep -qxF 'findUnusedCode false' <<<"$(config)" || fail "init of a whole module turned on unused code"
+grep -qxF 'findUnusedCode false, ensureOverrideAttribute false' <<<"$(config)" ||
+    fail "init of a whole module lost the options for Drupal"
 
 # Without an info file it is no Drupal project, so the default of Psalm stays
 rm ./*.info.yml ./*/*.info.yml
 vendor/bin/psalm --init --force --error-level=1
-grep -qxF 'findUnusedCode true' <<<"$(config)" || fail "init changed a project that is not for Drupal"
+grep -qxF 'findUnusedCode true, ensureOverrideAttribute ' <<<"$(config)" ||
+    fail "init changed a project that is not for Drupal"
 echo "Install smoke passed (Drupal $major)"

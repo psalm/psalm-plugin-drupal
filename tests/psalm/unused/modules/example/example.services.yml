@@ -18,3 +18,7 @@ services:
       - { name: event_subscriber }
   example.name_logger:
     class: Drupal\example\EventSubscriber\NameLogger
+  example.config_subscriber:
+    class: Drupal\example\EventSubscriber\ConfigSubscriber
+    tags:
+      - { name: event_subscriber }

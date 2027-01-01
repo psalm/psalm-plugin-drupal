@@ -90,6 +90,11 @@ final class Plugin implements
             $registration->addStubFile(__DIR__ . '/../stubs/symfony-8.1/Response.phpstub');
         }
 
+        // Older releases do not have the class, and the stub would declare it
+        if ($project->core !== null && \is_file($project->core . '/lib/Drupal/Core/Database/Expression.php')) {
+            $registration->addStubFile(__DIR__ . '/../stubs/drupal-11.5/Expression.phpstub');
+        }
+
         $entity_types = EntityTypes::read($project);
 
         // Before the registration, which asks some handlers for the classes of the project

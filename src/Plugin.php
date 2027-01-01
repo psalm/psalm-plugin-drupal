@@ -51,6 +51,7 @@ final class Plugin implements
         Hooks\MarkupConcatenation::class,
         Hooks\AssertedResults::class,
         Hooks\InitializedByDrupal::class,
+        Hooks\HookTypes::class,
     ];
 
     /** The extensions of PHP files in Drupal, besides .php */
@@ -112,6 +113,7 @@ final class Plugin implements
         Hooks\EntityHandlerTypes::configure($entity_types);
         Hooks\EntityFieldTypes::configure($entity_types, $registration->codebase);
         Hooks\AssertedResults::configure($entity_types);
+        Hooks\HookTypes::configure($project, $entity_types);
         Hooks\ConfigTypes::configure(new ConfigSchema($project));
 
         foreach (self::HANDLERS as $handler) {
@@ -123,7 +125,7 @@ final class Plugin implements
         $codebase = $registration->codebase;
         $codebase->all_functions_global = true;
         $codebase->all_constants_global = true;
-        $files = $project->getProceduralFiles();
+        $files = [...$project->getProceduralFiles(), ...$project->getApiFiles()];
         $codebase->scanner->addFilesToShallowScan(\array_combine($files, $files));
 
         // extend() can name an extender of core in a string only, and Psalm does not scan a class for that

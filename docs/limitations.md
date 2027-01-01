@@ -11,6 +11,15 @@ This page lists what Psalm with this plugin misses or gets wrong.
 - A comparison of `id()` with `null` can be wrongly reported as impossible when the result of `isNew()` was saved in a variable before the entity changed, or when a configuration entity was made with `new` and not with `create()`.
 - A subclass of `Request`, `UploadedFile` or `Connection` without a constructor of its own gets no report for a property that is never set. See [the issue of Psalm](https://github.com/vimeo/psalm/issues/19091).
 
+## Hooks
+
+- A function counts as a hook only if its docblock says `Implements hook_...()` and the function has the name of that hook. A method needs the attribute `#[Hook]`.
+- A hook gets no types if no `*.api.php` file declares it, or if several declarations fit its name and have different types.
+- A hook for one entity type gets `EntityInterface`, as the declaration has it: `hook_node_presave()` does not get `NodeInterface`.
+- `$form` and `$variables` are an `array`, so the values in them are `mixed`.
+- Psalm still asks for a return type if the hook returns a value and its declaration has `void`, or if the declaration has no return type and its example returns a value. The result of `hook_schema()` gets no type either.
+- A method that a subclass overrides gets no types.
+
 ## Configuration values
 
 - Most configuration values can be `null`, but a missing check is not reported, except after an array function or a closure, where Psalm forgets this. An item in a list that is read as a whole counts as not `null`, unless the schema says `nullable`.

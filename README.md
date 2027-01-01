@@ -29,7 +29,7 @@ If you already have a `psalm.xml`, see [Configuration](docs/configuration.md#exi
 
 ## What it does
 
-- [Types](docs/types.md): Psalm finds type errors in code that uses services, entities, fields, configuration values and other Drupal APIs.
+- [Types](docs/types.md): Psalm finds type errors in code that uses services, entities, fields, configuration values, hooks and other Drupal APIs.
 - [Taint analysis](docs/taint-analysis.md): Psalm follows user input through the code and finds security vulnerabilities, such as SQL injection and cross-site scripting.
 - [Unused code](docs/unused-code.md): Psalm finds classes and methods that neither your code nor Drupal uses. Init leaves this off, so you turn it on in `psalm.xml`.
 - [Issues of the plugin](docs/issues/index.md): what they mean and how to silence them.

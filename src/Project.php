@@ -126,6 +126,22 @@ final class Project
     }
 
     /**
+     * The files in which core and the extensions declare their hooks
+     *
+     * @return list<string>
+     */
+    public function getApiFiles(): array
+    {
+        $files = [];
+        $core = $this->core === null ? [] : [$this->core, $this->core . '/lib/Drupal/Core/*'];
+        foreach ([...$core, ...\array_values($this->extensions)] as $directory) {
+            $files = [...$files, ...self::glob($directory . '/*.api.php')];
+        }
+
+        return $files;
+    }
+
+    /**
      * The file that Drupal's autoloader loads for a class, whether or not the file exists
      */
     public function getClassFile(string $class): ?string

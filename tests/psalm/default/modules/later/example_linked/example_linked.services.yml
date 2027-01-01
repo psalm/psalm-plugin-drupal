@@ -1,0 +1,4 @@
+services:
+  # The extension that the link installs comes first, so this class is not the one of the service
+  example_linked.greeter:
+    class: Drupal\example\Greeter

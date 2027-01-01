@@ -1,0 +1,21 @@
+<?php
+
+namespace Drupal\Core\Database\Query;
+
+// @todo-by https://github.com/vimeo/psalm/issues/19059 remove this stub if Psalm no longer adds a parameter that only @param names
+interface AlterableInterface
+{
+    /**
+     * @return bool
+     *
+     * @psalm-variadic
+     */
+    public function hasAllTags();
+
+    /**
+     * @return bool
+     *
+     * @psalm-variadic
+     */
+    public function hasAnyTag();
+}

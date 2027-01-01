@@ -12,6 +12,10 @@ use Drupal\Core\Entity\Query\QueryInterface;
 use Drupal\Core\File\FileSystemInterface;
 use Drupal\Core\Render\Markup;
 use Drupal\Core\Routing\TrustedRedirectResponse;
+use Drupal\Core\Routing\UrlGeneratorInterface;
+use Drupal\Core\Url;
+use Drupal\Core\Utility\UnroutedUrlAssembler;
+use Drupal\Core\Utility\UnroutedUrlAssemblerInterface;
 use Symfony\Component\HttpFoundation\Request;
 
 function database(Connection $database, Request $request): void
@@ -91,6 +95,50 @@ function render(Request $request): array
 function redirect(Request $request): TrustedRedirectResponse
 {
     return new TrustedRedirectResponse($request->query->getString('to')); // error: TaintedRedirect "Detected tainted redirect target"
+}
+
+function url(Request $request, UnroutedUrlAssemblerInterface $assembler, UnroutedUrlAssembler $core, UrlGeneratorInterface $generator): void
+{
+    $to = $request->query->getString('to');
+
+    new TrustedRedirectResponse(Url::fromUri($to)->toString()); // error: TaintedRedirect "Detected tainted redirect target"
+    new TrustedRedirectResponse(Url::fromUri($to)->toString(TRUE)->getGeneratedUrl()); // error: TaintedRedirect "Detected tainted redirect target"
+    new TrustedRedirectResponse(Url::fromUri($to)->setAbsolute()->toString()); // error: TaintedRedirect "Detected tainted redirect target"
+    new TrustedRedirectResponse($assembler->assemble($to)); // error: TaintedRedirect "Detected tainted redirect target"
+    new TrustedRedirectResponse($core->assemble($to)); // error: TaintedRedirect "Detected tainted redirect target"
+
+    // These stay on the site, or take nothing of the request into the URL string
+    new TrustedRedirectResponse(Url::fromUri('base:' . $to)->toString());
+    new TrustedRedirectResponse($assembler->assemble('base:' . $to));
+    new TrustedRedirectResponse(Url::fromUri('internal:/' . $to)->toString());
+    new TrustedRedirectResponse(Url::fromUserInput('/' . $to)->toString());
+    new TrustedRedirectResponse($generator->generateFromRoute('entity.node.canonical', ['node' => $to]));
+    new TrustedRedirectResponse(Url::fromUri('https://example.com')->toString());
+}
+
+function urlOfSeveralStarts(Request $request, bool $local): TrustedRedirectResponse
+{
+    $uri = $request->query->getString('to');
+    if ($local) {
+        $uri = 'base:' . $uri;
+    }
+
+    return new TrustedRedirectResponse(Url::fromUri($uri)->toString()); // error: TaintedRedirect "Detected tainted redirect target"
+}
+
+function conditionalUrl(Request $request, UnroutedUrlAssemblerInterface $assembler, bool $local): void
+{
+    $to = $request->query->getString('to');
+
+    // Every arm stays on the site
+    new TrustedRedirectResponse(Url::fromUri($local ? 'base:files/' . $to : 'base:node')->toString());
+    new TrustedRedirectResponse($assembler->assemble(match ($request->query->getString('kind')) {
+        'file' => $local ? 'base:files/' . $to : 'internal:/' . $to,
+        'node' => 'base:' . $to ?: 'base:node',
+        default => throw new \InvalidArgumentException(),
+    }));
+
+    new TrustedRedirectResponse(Url::fromUri($local ? 'base:' . $to : $to)->toString()); // error: TaintedRedirect "Detected tainted redirect target"
 }
 
 function files(FileSystemInterface $files, Request $request): void

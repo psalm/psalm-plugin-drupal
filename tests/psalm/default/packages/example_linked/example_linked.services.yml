@@ -1,0 +1,3 @@
+services:
+  example_linked.greeter:
+    class: Drupal\example_linked\Greeter

@@ -1,0 +1,53 @@
+# <?php // Psalm finds `error:` comments in PHP only, so each of them is in a PHP tag ?>
+parameters:
+  shop.list: ['@shop.old']
+services:
+  shop.new:
+    class: Drupal\shop\Cart
+  shop.old:
+    class: Drupal\shop\Cart
+    deprecated: 'The "%service_id%" service is deprecated.'
+    # A deprecated service can use another one
+    arguments: ['@shop.old_alias']
+  shop.old_alias: { alias: shop.new, deprecated: 'The "%alias_id%" alias is deprecated.' }
+  shop.cart:
+    class: Drupal\shop\Cart
+    # '@shop.old' in a comment
+    arguments: ['@shop.new', '@shop.old', '@?shop.old', '@@shop.old', '@shop.unknown'] # <?php // error: DeprecatedService "The "shop.old" service is deprecated." ?>
+    calls:
+      - [add, ['@shop.old_alias']] # <?php // error: DeprecatedService "The "shop.old_alias" alias is deprecated." ?>
+      - method: set
+        arguments:
+          - { nested: ["@shop.old"] } # <?php // error: DeprecatedService ?>
+    properties: { a: '@shop.old', b: !service_closure '@shop.old' } # <?php // error: DeprecatedService, DeprecatedService ?>
+    factory: ['@shop.old', create] # <?php // error: DeprecatedService ?>
+    configurator: ['@shop.old', configure] # <?php // error: DeprecatedService ?>
+    tags: ['@shop.old']
+  shop.short_factory:
+    class: Drupal\shop\Cart
+    factory: shop.old:create # <?php // error: DeprecatedService ?>
+  # The id of a service can be the name of its class
+  Drupal\shop\Cart:
+    deprecated: 'The "%service_id%" service is deprecated.'
+  shop.class_factory:
+    class: Drupal\shop\Cart
+    factory: Drupal\shop\Cart:create # <?php // error: DeprecatedService ?>
+  shop.quoted_factory:
+    'factory' : 'shop.old:create' # <?php // error: DeprecatedService ?>
+  # Drupal does not resolve any of the references below
+  shop.silent:
+    calls: [[add, [], '@shop.old'], { method: add, note: '@shop.old' }]
+    factory: [shop.new, '@shop.old']
+    configurator: [shop.new, '@shop.old']
+  shop.silent_alias: { alias: shop.new, arguments: ['@shop.old'] }
+  shop.silent_strings: { factory: '@shop.old', configurator: '@shop.old' }
+  # Escapes can spell what the plugin puts into a reference
+  shop.silent_offset: { arguments: ["\x402\x7eshop.old"] }
+  # A value in double quotes with an escape is not reported
+  shop.silent_escapes: { arguments: ["@shop.old\x3d", "@Drupal\\shop\\Cart"], factory: "Drupal\\shop\\Cart:create" }
+  shop.silent_break:
+    arguments: ["\
+      @shop.old"]
+  # A class name in single quotes is
+  shop.single_quoted:
+    arguments: ['@Drupal\shop\Cart'] # <?php // error: DeprecatedService ?>

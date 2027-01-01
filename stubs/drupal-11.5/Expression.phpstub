@@ -1,0 +1,17 @@
+<?php
+
+namespace Drupal\Core\Database;
+
+class Expression
+{
+    /**
+     * @param string $expression
+     * @param array<string,string|int|float|bool> $arguments
+     *
+     * @psalm-taint-sink sql $expression
+     */
+    public function __construct(
+        public readonly string $expression,
+        public readonly array $arguments = [],
+    ) {}
+}

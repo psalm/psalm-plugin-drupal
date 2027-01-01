@@ -2,6 +2,27 @@ services:
   example.greeter:
     class: Drupal\example\Greeter
   example.alias: '@example.greeter'
+  # Drupal removes one "@" from the short form only: `alias` takes its value as it is
+  example.at: { class: Drupal\example\Greeter }
+  '@example.at': { class: Drupal\Core\Render\Renderer }
+  example.alias_of_at: { alias: '@example.at' }
+  example.alias_of_missing: { alias: '@example.greeter' }
+  example.chain0: '@example.chain1'
+  example.chain1: '@example.chain2'
+  example.chain2: '@example.chain3'
+  example.chain3: '@example.chain4'
+  example.chain4: '@example.chain5'
+  example.chain5: '@example.chain6'
+  example.chain6: '@example.chain7'
+  example.chain7: '@example.chain8'
+  example.chain8: '@example.chain9'
+  example.chain9: '@example.chain10'
+  example.chain10: '@example.greeter'
+  # Drupal does not build a cycle: of aliases, or of `parent`, also through an alias
+  example.cycle: '@example.cycle_back'
+  example.cycle_back: { alias: example.cycle }
+  example.parent_cycle: { parent: example.parent_cycle_alias }
+  example.parent_cycle_alias: '@example.parent_cycle'
   example.child:
     parent: example.greeter
   example.parameter:
@@ -10,6 +31,8 @@ services:
   example.report:
     class: Drupal\example\Controller\ReportServiceController
   example.report_alias: '@example.report'
+  example.shared_editor_form:
+    class: Drupal\example\Form\SharedEditorForm
   Drupal\example\Controller\NamedController:
     class: Drupal\example\Controller\OtherController
   example.deprecated:

@@ -8,6 +8,7 @@ use Drupal\Core\Database\Connection;
 use Drupal\Core\Database\Query\PagerSelectExtender;
 use Drupal\Core\Database\Query\Select;
 use Drupal\Core\Database\Query\SelectExtender;
+use Drupal\Core\Database\Query\SelectInterface;
 use Drupal\Core\Database\Query\TableSortExtender;
 use Symfony\Component\HttpFoundation\Request;
 
@@ -20,6 +21,9 @@ function classNames(Connection $database, Request $request): void
     $pager->limit(50);
     $pager->leftJoin('users', 'u', "u.name = '$name'"); // error: TaintedSql "Detected tainted SQL"
     $pager->addJoin('LEFT', 'users', 'u', "u.name = '$name'"); // error: TaintedSql "Detected tainted SQL"
+    // Core does not document that both return the query
+    $pager->limit(50)->leftJoin('users', 'u', "u.name = '$name'"); // error: TaintedSql "Detected tainted SQL"
+    $pager->element(1)->leftJoin('users', 'u', "u.name = '$name'"); // error: TaintedSql "Detected tainted SQL"
     $sorted = $pager->extend(TableSortExtender::class);
     assertType('\Drupal\Core\Database\Query\TableSortExtender', $sorted);
     // The outer extender forwards limit() to the pager
@@ -65,17 +69,21 @@ function anyClassString(Select $select, string $extender): void
 final class UnsetExtender extends SelectExtender
 {
     public function __construct() {}
+}
 
-    // Drupal 11 declares these two without the documented parameter, which Psalm reports for each subclass
-    #[\Override]
-    public function hasAllTags(mixed ...$tags): bool
-    {
-        return false;
-    }
+// The pager is stubbed, which must not change what Psalm knows of its constructor
+// error: PropertyNotSetInConstructor "UnsetPager::$query "
+// error: PropertyNotSetInConstructor "UnsetPager::$connection "
+// error: PropertyNotSetInConstructor "UnsetPager::$uniqueIdentifier "
+final class UnsetPager extends PagerSelectExtender
+{
+    public function __construct() {}
+}
 
-    #[\Override]
-    public function hasAnyTag(mixed ...$tags): bool
+final class ParentPager extends PagerSelectExtender
+{
+    public function __construct(SelectInterface $query, Connection $connection)
     {
-        return false;
+        parent::__construct($query, $connection);
     }
 }

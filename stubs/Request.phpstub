@@ -30,12 +30,16 @@ final class InputBag extends ParameterBag
 
 class HeaderBag implements \IteratorAggregate, \Countable
 {
+    // @todo-by https://github.com/vimeo/psalm/issues/19091 remove the constructor: without it, Psalm reports no unset property of a subclass that has none
+    public function __construct(array $headers = []) {}
+
     /**
      * @psalm-taint-source input
      */
     public function get(string $key, ?string $default = null): ?string {}
 }
 
+// @todo-by https://github.com/vimeo/psalm/issues/19091 remove this limitation: Psalm reports no unset property of a subclass without a constructor, and a constructor here would report what initialize() sets
 class Request
 {
     /**
@@ -46,6 +50,21 @@ class Request
      * @psalm-taint-source input
      */
     public function getContent(bool $asResource = false) {}
+}
+
+class ResponseHeaderBag extends HeaderBag
+{
+    // @todo-by https://github.com/vimeo/psalm/issues/19091 remove the constructor: without it, Psalm reports no unset property of a subclass that has none
+    public function __construct(array $headers = []) {}
+
+    /**
+     * The server sets the headers of a response, but without the header get() returns the default.
+     *
+     * @psalm-taint-source none
+     * @psalm-taint-specialize
+     * @psalm-flow ($default) -> return
+     */
+    public function get(string $key, ?string $default = null): ?string {}
 }
 
 class Response
@@ -63,8 +82,25 @@ class Response
     public function setContent(?string $content): static {}
 }
 
+/**
+ * The type is JSON, or JavaScript, unless the headers have another one
+ */
+class JsonResponse extends Response
+{
+    // @todo-by https://github.com/vimeo/psalm/issues/19091 remove the constructor: without it, Psalm reports no unset property of a subclass that has none
+    public function __construct(mixed $data = null, int $status = 200, array $headers = [], bool $json = false) {}
+
+    /**
+     * @return $this
+     *
+     * @psalm-taint-sink none $content
+     */
+    public function setContent(?string $content): static {}
+}
+
 namespace Symfony\Component\HttpFoundation\File;
 
+// @todo-by https://github.com/vimeo/psalm/issues/19091 remove this limitation: Psalm reports no unset property of a subclass without a constructor, and a constructor here would report what getName() sets
 class UploadedFile extends File
 {
     /**

@@ -146,7 +146,6 @@ These count as used:
 - Keys that are assigned later, such as `$build['#pre_render'][] = $x`, are not checked.
 - A form whose route only has `_entity_access` or `_custom_access` counts as a form for visitors.
 - A header of a `Response` that is set after the constructor, as with `$response->headers->set()`, is not read.
-- A subclass of `Request`, `UploadedFile` or `Connection` without a constructor of its own gets no report for a property that is never set.
 - No report does not prove that the code is secure.
 
 Report a vulnerability in a module to the [Drupal Security Team](https://www.drupal.org/drupal-security-team/general-information), not in a public issue.

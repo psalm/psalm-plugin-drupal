@@ -1,0 +1,23 @@
+<?xml version="1.0"?>
+<!-- composer.json of this repo requires symfony/yaml, so Psalm loads its Symfony plugin by itself, as in a project -->
+<psalm
+    errorLevel="1"
+    findUnusedCode="false"
+    findUnusedPsalmSuppress="true"
+    ensureOverrideAttribute="false"
+    xmlns="https://getpsalm.org/schema/config"
+>
+    <plugins>
+        <pluginClass class="Psalm\DrupalPlugin\Plugin">
+        </pluginClass>
+    </plugins>
+    <projectFiles>
+        <directory name="fixtures"/>
+        <ignoreFiles>
+            <directory name="../../../vendor"/>
+        </ignoreFiles>
+    </projectFiles>
+    <stubs>
+        <file name="stubs/RedirectResponse.phpstub"/>
+    </stubs>
+</psalm>

@@ -21,7 +21,19 @@ This page lists what Psalm with this plugin misses or gets wrong.
 
 ## Taint analysis
 
-- Stored XSS is not found, because stored content is no input.
+- Stored text that reaches HTML without an escape is only reported with the option [`storedContentIsInput`](configuration.md#stored-text). With the option, Psalm still does not see:
+  - the rows of an SQL query
+  - text whose type it does not know: `toArray()`, a field without a known definition, or a call on a wider type, such as `label()` of an `EntityInterface` or `getString()` of a `FieldItemInterface`. Such a call counts if a class of the project overrides the method and returns stored text
+  - text in a field whose definition in code sets `is_ascii` to true, if the code reads the field directly
+  - a field item whose type is a template, as with `@template T of StringItem`
+  - a getter of an ancestor that an override calls by the name of the class, such as `Node::getTitle()` in place of `parent::getTitle()`
+  - what `getString()` and `getValue()` of a list return, if your code overrides them in the class of its items
+  - text that a Twig template prints with `raw`
+  - text that JavaScript puts into the page, for example from `drupalSettings`
+- With `storedContentIsInput`, the input of a request can be reported as `TaintedStoredHtml` instead of `TaintedHtml`. This happens if it passes through hundreds of functions or assignments before it reaches a place that stored text reaches too.
+- With `storedContentIsInput`, some values are reported that are no free text or already markup:
+  - a field with allowed values, a machine name or a MIME type, unless Psalm can tell the field where the code reads it, as in `$user->get('timezone')->value` if `$user` has one known class. It is reported if `$user` can be `null` or have several types, and through `?->`, an index, a loop, `first()` or a variable with the list or the item. The plugin only reads constraints and settings in the same expression as `BaseFieldDefinition::create()`
+  - a value that the code has checked with `instanceof MarkupInterface`, such as a display name
 - Psalm does not report a `RedirectResponse` that is sent with `send()`, or a `SecuredRedirectResponse` whose `isSafe()` allows every URL, also if it loads its Symfony plugin. See [issue #122](https://github.com/psalm/psalm-plugin-drupal/issues/122).
 - Keys that are assigned later, such as `$build['#pre_render'][] = $x`, are not checked.
 - A form whose route only has `_entity_access` or `_custom_access` counts as a form for visitors.

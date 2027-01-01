@@ -38,3 +38,17 @@ The plugin looks for Drupal in the directory of `psalm.xml`, in `web`, `docroot`
 `configDirectory` is where the site exports its configuration. The plugin reads the fields of entities there. Without the option it looks in `config/sync` and `config/default`.
 
 `vendor/bin/psalm --init` writes these options when Drupal or the exported configuration is at an unusual place.
+
+## Stored text
+
+By default, Psalm does not report text that Drupal has stored, such as the title of a node, when it reaches HTML without an escape. Turn these reports on like this:
+
+```xml
+<pluginClass class="Psalm\DrupalPlugin\Plugin">
+    <storedContentIsInput>true</storedContentIsInput>
+</pluginClass>
+```
+
+The value is `true` or `false`. Psalm stops with an error if it is anything else. `vendor/bin/psalm --init` does not write this option.
+
+The reports have a type of their own, [`TaintedStoredHtml`](issues/TaintedStoredHtml.md), so you can give them another severity than the reports about the input of a request. [Taint analysis](taint-analysis.md#stored-text) lists what counts as stored text.

@@ -30,6 +30,9 @@ final class InputBag extends ParameterBag
 
 class HeaderBag implements \IteratorAggregate, \Countable
 {
+    // @todo-by https://github.com/vimeo/psalm/issues/19091 remove the constructor: without it, Psalm reports no unset property of a subclass that has none
+    public function __construct(array $headers = []) {}
+
     /**
      * @psalm-taint-source input
      */
@@ -38,6 +41,10 @@ class HeaderBag implements \IteratorAggregate, \Countable
 
 class Request
 {
+    // @todo-by https://github.com/vimeo/psalm/issues/19091 remove the constructor: without it, Psalm reports no unset property of a subclass that has none
+    /** @param string|resource|null $content */
+    public function __construct(array $query = [], array $request = [], array $attributes = [], array $cookies = [], array $files = [], array $server = [], $content = null) {}
+
     /**
      * @template TAsResource as bool
      * @param TAsResource $asResource
@@ -68,7 +75,7 @@ class Response
  */
 class JsonResponse extends Response
 {
-    // Without the constructor, Psalm reports no unset property of a subclass that has none
+    // @todo-by https://github.com/vimeo/psalm/issues/19091 remove the constructor: without it, Psalm reports no unset property of a subclass that has none
     public function __construct(mixed $data = null, int $status = 200, array $headers = [], bool $json = false) {}
 
     /**
@@ -83,6 +90,9 @@ namespace Symfony\Component\HttpFoundation\File;
 
 class UploadedFile extends File
 {
+    // @todo-by https://github.com/vimeo/psalm/issues/19091 remove the constructor: without it, Psalm reports no unset property of a subclass that has none
+    public function __construct(string $path, string $originalName, ?string $mimeType = null, ?int $error = null, bool $test = false) {}
+
     /**
      * @psalm-taint-source input
      */

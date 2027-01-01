@@ -4,6 +4,9 @@ namespace Drupal\Core\Database;
 
 abstract class Connection
 {
+    // @todo-by https://github.com/vimeo/psalm/issues/19091 remove the constructor: without it, Psalm reports no unset property of a subclass that has none
+    public function __construct(object $connection, array $connection_options) {}
+
     /**
      * @param string $query
      * @param array $args

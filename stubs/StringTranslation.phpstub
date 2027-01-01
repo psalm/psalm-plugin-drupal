@@ -99,6 +99,9 @@ namespace Drupal\Core\StringTranslation {
     // Drupal::translation() returns the class, and the flows of the interface are not those of the class
     class TranslationManager implements TranslationInterface, Translator\TranslatorInterface
     {
+        // @todo-by https://github.com/vimeo/psalm/issues/19091 remove the constructor: without it, Psalm reports no unset property of a subclass that has none
+        public function __construct(\Drupal\Core\Language\LanguageDefault $default_language) {}
+
         /**
          * @param string $string
          * @return \Drupal\Core\StringTranslation\TranslatableMarkup

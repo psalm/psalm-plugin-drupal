@@ -40,7 +40,7 @@ final class CallbackReferences implements AfterExpressionAnalysisInterface
 
     private static ?Project $project = null;
 
-    /** @var array<string, string> method and variable => ID of the service whose definition the variable holds */
+    /** @var array<string, array{string|null, string|null}> variable => the method that set it, the service it defines */
     private static array $definitions = [];
 
     public static function configure(Project $project): void
@@ -73,18 +73,20 @@ final class CallbackReferences implements AfterExpressionAnalysisInterface
             return null;
         }
 
-        if ($expr instanceof Assign && $expr->var instanceof Variable) {
+        if ($expr instanceof Assign && $expr->var instanceof Variable && \is_string($expr->var->name)) {
             $id = self::getDefinitionId($event, $expr->expr);
-            unset(self::$definitions[self::getVariable($event, $expr->var)]);
-            if ($id !== null) {
-                self::$definitions[self::getVariable($event, $expr->var)] = $id;
-            }
+            self::$definitions[$expr->var->name] = [$event->getContext()->calling_method_id, $id];
 
             return null;
         }
 
+        // $container->getDefinition('service.id')->addMethodCall('method')
         if ($expr instanceof MethodCall) {
-            self::referenceMethodCall($event, $expr);
+            $method = self::getFirstArgument($expr, 'addmethodcall');
+            $class = $method === null ? null : self::$project?->getServiceClass(self::getDefinitionId($event, $expr->var) ?? '');
+            if ($class !== null && $method !== null && self::hasPublicMethod($event->getCodebase(), $class, $method)) {
+                self::reference($event, $class, $method);
+            }
 
             return null;
         }
@@ -194,47 +196,25 @@ final class CallbackReferences implements AfterExpressionAnalysisInterface
         return $type?->isSingleStringLiteral() === true ? $type->getSingleStringLiteral()->value : null;
     }
 
-    /** `$container->getDefinition('service.id')->addMethodCall('method')`, also if a variable holds the definition */
-    private static function referenceMethodCall(AfterExpressionAnalysisEvent $event, MethodCall $call): void
-    {
-        $method = self::getFirstArgument($call, 'addmethodcall');
-        $id = $method === null ? null : self::getDefinitionId($event, $call->var);
-        $class = $id === null ? null : self::$project?->getServiceClass($id);
-        if ($class !== null && $method !== null && self::hasPublicMethod($event->getCodebase(), $class, $method)) {
-            self::reference($event, $class, $method);
-        }
-    }
-
-    /** The ID of the service whose definition an expression is, null if it is not surely one */
+    /** The ID of the service whose definition an expression is. The methods of a definition return it. */
     private static function getDefinitionId(AfterExpressionAnalysisEvent $event, Expr $expr): ?string
     {
-        // The methods of a definition return it
-        while ($expr instanceof MethodCall && self::getFirstArgument($expr, 'getdefinition') === null) {
-            $expr = $expr->var;
+        if ($expr instanceof MethodCall) {
+            return self::getFirstArgument($expr, 'getdefinition') ?? self::getDefinitionId($event, $expr->var);
         }
 
-        return match (true) {
-            $expr instanceof MethodCall => self::getFirstArgument($expr, 'getdefinition'),
-            $expr instanceof Variable => self::$definitions[self::getVariable($event, $expr)] ?? null,
-            default => null,
-        };
+        [$method, $id] = $expr instanceof Variable && \is_string($expr->name) ? self::$definitions[$expr->name] ?? null : null;
+
+        return $method === $event->getContext()->calling_method_id ? $id : null;
     }
 
     /** The literal string that a call of this method gets first */
     private static function getFirstArgument(MethodCall $call, string $method): ?string
     {
-        $argument = $call->name instanceof Identifier && $call->name->toLowerString() === $method && !$call->isFirstClassCallable()
-            ? $call->getArgs()[0]->value ?? null
-            : null;
+        $is_call = $call->name instanceof Identifier && $call->name->toLowerString() === $method;
+        $argument = $is_call && !$call->isFirstClassCallable() ? $call->getArgs()[0]->value ?? null : null;
 
         return $argument instanceof String_ ? $argument->value : null;
-    }
-
-    private static function getVariable(AfterExpressionAnalysisEvent $event, Variable $variable): string
-    {
-        $method = $event->getContext()->calling_method_id ?? $event->getStatementsSource()->getFilePath();
-
-        return $method . '$' . (\is_string($variable->name) ? $variable->name : '');
     }
 
     /** A name as it is in the code: the ID of a service, or a class if it has a namespace of Drupal */

@@ -1,0 +1,15 @@
+<?php // A sink of a project on the URL, which the plugin must keep
+
+namespace Symfony\Component\HttpFoundation;
+
+class RedirectResponse extends Response
+{
+    /**
+     * @param string $url
+     * @param int $status
+     * @param array $headers
+     *
+     * @psalm-taint-sink system_secret $url
+     */
+    public function __construct($url, $status = 302, $headers = []) {}
+}

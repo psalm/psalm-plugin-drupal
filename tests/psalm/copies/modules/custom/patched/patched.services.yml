@@ -1,0 +1,3 @@
+services:
+  patched.greeter:
+    class: Drupal\patched\Greeter

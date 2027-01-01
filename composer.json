@@ -50,12 +50,14 @@
       "@deps",
       "@docs",
       "@analyze",
-      "@test"
+      "@test",
+      "@partial"
     ],
     "cs": "php-cs-fixer fix --no-interaction --ansi --quiet",
     "cs:check": "php-cs-fixer fix --no-interaction --ansi --verbose --dry-run",
     "deps": "composer-dependency-analyser",
     "docs": "@php bin/ci/issue-docs-check.php",
+    "partial": "bin/ci/partial-run-check.sh",
     "test": "psalm-tester run"
   },
   "scripts-descriptions": {
@@ -65,6 +67,7 @@
     "cs:check": "Check the code style of the plugin without changing files.",
     "deps": "Check that src/ uses only the packages in require.",
     "docs": "Check that each issue of the plugin has a page and a row in docs/issues/index.md.",
+    "partial": "Check that a run of Psalm on some paths reports nothing in YAML files.",
     "test": "Run the fixtures in tests/psalm against the plugin."
   }
 }

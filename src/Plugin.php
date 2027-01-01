@@ -31,10 +31,16 @@ final class Plugin implements
     private const HANDLERS = [
         Hooks\ClassFileLocator::class,
         Hooks\ServiceReturnTypeProvider::class,
+        Hooks\ServiceReferences::class,
         Hooks\QueryExtenders::class,
+        Hooks\AttributeUrls::class,
         Hooks\RouteParameterTaints::class,
+        Hooks\ResponseContentTypes::class,
         Hooks\FormValueTaints::class,
+        Hooks\UrlTaints::class,
+        Hooks\RedirectSinks::class,
         Hooks\RenderArraySinks::class,
+        Hooks\PlaceholderTaints::class,
         Hooks\CallbackReferences::class,
         Hooks\RequiredParameters::class,
         Hooks\UsedByDrupal::class,
@@ -48,7 +54,7 @@ final class Plugin implements
     ];
 
     /** The extensions of PHP files in Drupal, besides .php */
-    private const FILE_EXTENSIONS = ['module', 'inc', 'install', 'theme', 'profile', 'engine'];
+    public const FILE_EXTENSIONS = ['module', 'inc', 'install', 'theme', 'profile', 'engine'];
 
     #[\Override]
     public function __invoke(PluginRegistrationSocket $registration, ?\SimpleXMLElement $config = null): void
@@ -65,9 +71,20 @@ final class Plugin implements
             $registration->addStubFile($stub);
         }
 
+        $parser = new VersionParser();
+
+        // Not for Drupal 12: it declares the parameter of the tag checks, which the stub would take away, and other
+        // names for some parameters of constructors
+        if (
+            InstalledVersions::isInstalled('drupal/core')
+            && InstalledVersions::satisfies($parser, 'drupal/core', '<12')
+        ) {
+            $registration->addStubFile(__DIR__ . '/../stubs/drupal-11/Database.phpstub');
+            $registration->addStubFile(__DIR__ . '/../stubs/drupal-11/Constructors.phpstub');
+        }
+
         // Registered last, so that it wins. Older releases throw a TypeError for the type that it allows.
         // symfony/symfony replaces the package. A range that also allows an older release does not count.
-        $parser = new VersionParser();
         $package = 'symfony/http-foundation';
         if (
             InstalledVersions::isInstalled($package)
@@ -77,11 +94,17 @@ final class Plugin implements
             $registration->addStubFile(__DIR__ . '/../stubs/symfony-8.1/Response.phpstub');
         }
 
+        // Older releases do not have the class, and the stub would declare it
+        if ($project->core !== null && \is_file($project->core . '/lib/Drupal/Core/Database/Expression.php')) {
+            $registration->addStubFile(__DIR__ . '/../stubs/drupal-11.5/Expression.phpstub');
+        }
+
         $entity_types = EntityTypes::read($project);
 
         // Before the registration, which asks some handlers for the classes of the project
         Hooks\ClassFileLocator::configure($project);
         Hooks\ServiceReturnTypeProvider::configure($project);
+        Hooks\ServiceReferences::configure($project);
         Hooks\RouteParameterTaints::configure($project);
         Hooks\FormValueTaints::configure($project);
         Hooks\UsedByDrupal::configure($project);
@@ -95,7 +118,7 @@ final class Plugin implements
             $registration->registerHooksFromClass($handler);
         }
 
-        // Drupal includes these files itself, so their functions and constants are known everywhere
+        // Drupal and Drush include these files themselves, so their functions and constants are known everywhere
         $codebase = $registration->codebase;
         $codebase->all_functions_global = true;
         $codebase->all_constants_global = true;

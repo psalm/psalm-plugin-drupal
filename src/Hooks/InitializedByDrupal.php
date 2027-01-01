@@ -14,6 +14,7 @@ use PhpParser\Node\Stmt\ClassLike;
 use PhpParser\Node\Stmt\ClassMethod;
 use PhpParser\NodeFinder;
 use Psalm\Codebase;
+use Psalm\CodeLocation;
 use Psalm\Plugin\EventHandler\AfterCodebasePopulatedInterface;
 use Psalm\Plugin\EventHandler\Event\AfterCodebasePopulatedEvent;
 use Psalm\Storage\ClassLikeStorage;
@@ -88,13 +89,17 @@ final class InitializedByDrupal implements AfterCodebasePopulatedInterface
     private static function markSetLater(Codebase $codebase, ClassLikeStorage $storage): void
     {
         $open = [];
+        $location = null;
         foreach ($storage->properties as $name => $property) {
             if (!$property->is_static && !$property->has_default) {
                 $open[$name] = true;
+                // Not the location of the class: a stub of the class replaces that, but it does not replace the
+                // location of a property that the stub does not declare
+                $location ??= $property->location;
             }
         }
 
-        $class = $open === [] ? null : self::getClass($codebase, $storage);
+        $class = $location === null ? null : self::getClass($codebase, $storage, $location);
         if ($class === null) {
             return;
         }
@@ -131,7 +136,7 @@ final class InitializedByDrupal implements AfterCodebasePopulatedInterface
                 continue;
             }
 
-            $class ??= self::getClass($codebase, $storage);
+            $class ??= self::getClass($codebase, $storage, $storage->location);
             $method = $class?->getMethod($method_name);
             if ($class === null || $method === null) {
                 continue;
@@ -214,9 +219,9 @@ final class InitializedByDrupal implements AfterCodebasePopulatedInterface
         return $assigned;
     }
 
-    private static function getClass(Codebase $codebase, ClassLikeStorage $storage): ?ClassLike
+    private static function getClass(Codebase $codebase, ClassLikeStorage $storage, ?CodeLocation $location): ?ClassLike
     {
-        if ($storage->location === null) {
+        if ($location === null) {
             return null;
         }
 
@@ -224,7 +229,7 @@ final class InitializedByDrupal implements AfterCodebasePopulatedInterface
         $separator = \strrpos($name, '\\');
         $short_name = \strtolower($separator === false ? $name : \substr($name, $separator + 1));
 
-        $statements = $codebase->getStatementsForFile($storage->location->file_path);
+        $statements = $codebase->getStatementsForFile($location->file_path);
         foreach ((new NodeFinder())->findInstanceOf($statements, ClassLike::class) as $class) {
             if ($class->name?->toLowerString() === $short_name) {
                 return $class;

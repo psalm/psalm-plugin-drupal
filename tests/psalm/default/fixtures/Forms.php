@@ -6,6 +6,7 @@ namespace Drupal\example\Form;
 
 use Drupal\Core\Form\ConfigFormBase;
 use Drupal\Core\Form\FormBase;
+use Drupal\Core\Form\FormState;
 use Drupal\Core\Form\FormStateInterface;
 use Drupal\Core\Render\Markup;
 use Symfony\Component\Routing\Attribute\Route;
@@ -16,6 +17,33 @@ abstract class VisitorForm extends FormBase
     {
         Markup::create((string) $form_state->getValue('name')); // error: TaintedHtml "Detected tainted HTML"
     }
+
+    public function validateForm(array &$form, FormStateInterface $form_state): void
+    {
+        Markup::create((string) $form_state->getValues()['name']); // error: TaintedHtml "Detected tainted HTML"
+        Markup::create((string) $form_state->getUserInput()['name']); // error: TaintedHtml "Detected tainted HTML"
+        // error: MixedArrayAccess
+        Markup::create((string) $form_state->getValue('names')['first']); // error: TaintedHtml "Detected tainted HTML"
+    }
+}
+
+abstract class ProfileState extends FormState
+{
+    /**
+     * @return array
+     * @psalm-taint-source pii return['email']
+     */
+    #[\Override]
+    public function &getValues()
+    {
+        return $this->values;
+    }
+}
+
+/** Input is not the only taint of a value: what the method declares itself stays */
+function logEmail(ProfileState $state): void
+{
+    error_log((string) $state->getValues()['email']); // error: TaintedPii
 }
 
 abstract class AdminForm extends FormBase
@@ -24,7 +52,28 @@ abstract class AdminForm extends FormBase
     {
         Markup::create((string) $form_state->getValue('name'));
     }
+
+    /** The items that VisitorForm reads are not input here */
+    public function validateForm(array &$form, FormStateInterface $form_state): void
+    {
+        Markup::create((string) $form_state->getValues()['name']);
+        Markup::create((string) $form_state->getUserInput()['name']);
+        // error: MixedArrayAccess
+        Markup::create((string) $form_state->getValue('names')['first']);
+        extract($form_state->getValues());
+    }
 }
+
+// The permissions are of core's config module, whose directory has a skipped name
+abstract class ImportBaseForm extends FormBase
+{
+    public function submitForm(array &$form, FormStateInterface $form_state): void
+    {
+        Markup::create((string) $form_state->getValue('name'));
+    }
+}
+
+abstract class ImportForm extends ImportBaseForm {}
 
 abstract class SettingsForm extends ConfigFormBase
 {

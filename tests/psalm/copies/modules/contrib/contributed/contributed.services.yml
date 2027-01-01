@@ -1,0 +1,3 @@
+services:
+  contributed.greeter:
+    class: Drupal\contributed\Greeter

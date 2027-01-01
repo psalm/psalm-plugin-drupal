@@ -11,7 +11,12 @@ use Psalm\Plugin\InitConfig;
  */
 final class InitialConfig
 {
-    /** What Psalm lists for Drupal in the project directory itself, when composer.json has no `autoload` */
+    /**
+     * What Psalm lists for Drupal in the project directory itself, when composer.json has no `autoload`
+     *
+     * @todo-by https://github.com/vimeo/psalm/issues/19055 replace only the guess about what the user gave to --init, once a Psalm release tells it
+     * The paths of composer.json and the guesses of Psalm must still be told apart in configure().
+     */
     private const GUESSED = [
         'core', 'modules', 'profiles', 'sites', 'themes', 'autoload.php', 'autoload_runtime.php', 'index.php', 'update.php',
     ];
@@ -20,7 +25,9 @@ final class InitialConfig
     {
         $dir = \strtr((string) \realpath($init->projectDir), '\\', '/');
         if (Project::glob("$dir/*.info.yml") !== []) {
-            return; // the repository of one extension
+            self::configureExtension($init, $dir);
+
+            return;
         }
 
         $core = \strtr((string) Project::findCore($dir), '\\', '/');
@@ -39,8 +46,7 @@ final class InitialConfig
             if ($path->getName() === 'ignoreFiles') {
                 continue;
             }
-            $name = \rtrim(\strtr((string) $path['name'], '\\', '/'), '/');
-            $name = \str_starts_with($name, './') ? \substr($name, 2) : $name;
+            $name = self::getName($path);
             if ($name === '.') {
                 return;
             }
@@ -112,5 +118,57 @@ final class InitialConfig
                 }
             }
         }
+    }
+
+    /**
+     * The repository of one module, theme or profile, where Psalm lists `src` alone
+     */
+    private static function configureExtension(InitConfig $init, string $dir): void
+    {
+        $named = [];
+        foreach ($init->xml->projectFiles->directory ?? [] as $path) {
+            $named[] = self::getName($path) . '/';
+        }
+        if (\in_array('./', $named, true)) {
+            return;
+        }
+
+        // Submodules are in modules/, or directly in the repository as in Metatag and Devel
+        $submodules = [...Project::glob("$dir/modules"), ...\array_map(\dirname(...), Project::glob("$dir/*/*.info.yml"))];
+        $submodules = \array_diff(\array_unique(\array_map(\basename(...), $submodules)), ['src', 'tests']);
+        $files = [];
+        foreach (Plugin::FILE_EXTENSIONS as $extension) {
+            $files = [...$files, ...\array_map(\basename(...), Project::glob("$dir/*.$extension"))];
+        }
+        $init->addProjectFiles(['src', 'includes', ...\array_values($submodules), ...$files]);
+
+        foreach ($submodules as $directory) {
+            // A guess of Psalm is one segment, so a deeper path was named, and Psalm refuses to ignore a part of it
+            // @todo-by https://github.com/vimeo/psalm/issues/19055 replace this guess only for the directory given to --init, once a Psalm release tells it
+            // A deeper path of composer.json must still be found, as Psalm refuses to ignore a part of it too.
+            $deeper = \array_filter($named, static fn(string $name): bool => $name !== "$directory/"
+                && \str_starts_with($name, "$directory/"));
+            if ($deeper === []) {
+                $init->addIgnoreFiles(["$directory/**/tests"]);
+                continue;
+            }
+            $literal = [...Project::glob("$dir/$directory/tests"), ...Project::glob("$dir/$directory/*/tests")];
+            foreach (\str_replace("$dir/", '', $literal) as $tests) {
+                if (\array_filter($deeper, static fn(string $name): bool => \str_starts_with($name, "$tests/")
+                    || \str_starts_with("$tests/", $name)) === []) {
+                    $init->addIgnoreFiles([$tests]);
+                }
+            }
+        }
+    }
+
+    /**
+     * A path of `<projectFiles>` relative to the project, however composer.json or the user wrote it
+     */
+    private static function getName(\SimpleXMLElement $path): string
+    {
+        $name = \rtrim(\strtr((string) $path['name'], '\\', '/'), '/');
+
+        return \str_starts_with($name, './') ? \substr($name, 2) : $name;
     }
 }

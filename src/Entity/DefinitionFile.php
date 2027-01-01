@@ -181,9 +181,7 @@ final class DefinitionFile
     {
         $target = null;
         $has_class = false;
-        $restricted = [];
-        $replaced = [];
-        $is_name_known = true;
+        $calls = [];
         while ($expr instanceof MethodCall) {
             $name = $expr->name instanceof Identifier ? $expr->name->name : '';
             $arguments = $expr->isFirstClassCallable() ? [] : $expr->getArgs();
@@ -192,22 +190,7 @@ final class DefinitionFile
             }
 
             $has_class = $has_class || $name === 'setClass';
-            $is_property = \str_ends_with($name, 'PropertyConstraints');
-            $property = $is_property ? self::getString($arguments[0]->value ?? null) : null;
-            if ($property === null || !($replaced[$property] ?? false)) {
-                $restricted = [...$restricted, ...self::getRestricted($name, $arguments)];
-            }
-
-            // The last call comes first here. setPropertyConstraints() replaces what earlier calls said of the property.
-            // But if a later call cannot be read, it may say the same again, so the earlier calls still count.
-            $constraints = $arguments[1]->value ?? null;
-            $is_read = $constraints instanceof Array_ && !\in_array(null, self::getKeys($constraints), true);
-            if ($property !== null && ($name === 'setPropertyConstraints' || !$is_read)) {
-                $replaced[$property] ??= $is_read && $is_name_known;
-            }
-
-            $is_name_known = $is_name_known && (!$is_property || $property !== null);
-
+            $calls[] = $expr;
             $expr = $expr->var;
         }
 
@@ -223,30 +206,66 @@ final class DefinitionFile
 
         $type = self::getString($expr->getArgs()[0]->value ?? null);
 
-        return $type === null ? null : new Definition($type, $target, $has_class, $restricted);
+        return $type === null ? null : new Definition($type, $target, $has_class, self::getRestricted($calls));
+    }
+
+    /**
+     * The properties that hold no free text
+     *
+     * @param list<MethodCall> $calls that change a definition, the last one first
+     * @return list<string>
+     */
+    private static function getRestricted(array $calls): array
+    {
+        $restricted = [];
+        $replaced = [];
+        $is_known = true;
+        foreach ($calls as $call) {
+            $method = $call->name instanceof Identifier ? $call->name->toLowerString() : null;
+            $arguments = $call->isFirstClassCallable() ? [] : $call->getArgs();
+            $is_property = $method === 'addpropertyconstraints' || $method === 'setpropertyconstraints';
+            $property = $is_property ? self::getString($arguments[0]->value ?? null) : null;
+            if ($method !== null && ($property === null || !($replaced[$property] ?? false))) {
+                $restricted = [...$restricted, ...self::getRestrictedBy($method, $arguments)];
+            }
+
+            // setPropertyConstraints() replaces what earlier calls said of the property. But if a later call cannot be
+            // read, it may say the same again, so the earlier calls still count.
+            $constraints = ($arguments[1]->unpack ?? true) ? null : $arguments[1]->value;
+            $is_read = $constraints instanceof Array_ && !\in_array(null, self::getKeys($constraints), true);
+            if ($property !== null && ($method === 'setpropertyconstraints' || !$is_read)) {
+                $replaced[$property] ??= $is_read && $is_known;
+            }
+
+            // Without the name of the method or of the property, it can be about any property
+            $is_known = $is_known && $method !== null && (!$is_property || $property !== null);
+        }
+
+        return $restricted;
     }
 
     /**
      * The properties of which a method that changes a definition says that they hold no free text
      *
+     * @param string $method in lower case
      * @param array<Node\Arg> $arguments
      * @return list<string>
      */
-    private static function getRestricted(string $method, array $arguments): array
+    private static function getRestrictedBy(string $method, array $arguments): array
     {
         $first = $arguments[0]->value ?? null;
         $second = $arguments[1]->value ?? null;
         $name = self::getString($first);
-        $is_property = $method === 'addPropertyConstraints' || $method === 'setPropertyConstraints';
+        $is_property = $method === 'addpropertyconstraints' || $method === 'setpropertyconstraints';
         $constraints = match (true) {
             $is_property => self::getKeys($second),
-            $method === 'addConstraint' => [$name],
-            $method === 'setConstraints' => self::getKeys($first),
+            $method === 'addconstraint' => [$name],
+            $method === 'setconstraints' => self::getKeys($first),
             default => [],
         };
 
         // Core sets `is_ascii` for machine names and MIME types
-        $is_ascii = $method === 'setSetting'
+        $is_ascii = $method === 'setsetting'
             && $name === 'is_ascii'
             && $second instanceof ConstFetch
             && $second->name->toLowerString() === 'true';

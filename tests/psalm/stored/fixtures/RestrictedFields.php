@@ -68,5 +68,7 @@ function replaced_constraints(Shelf $shelf): void
     Markup::create($shelf->get('replaced_by_spread')->title);
     Markup::create($shelf->get('constant_last')->title);
     Markup::create($shelf->get('constant_name_last')->title);
+    Markup::create($shelf->get('other_case_last')->title);
+    Markup::create($shelf->get('variable_method_last')->title);
     Markup::create($shelf->get('constant_first')->title); // error: TaintedStoredHtml
 }

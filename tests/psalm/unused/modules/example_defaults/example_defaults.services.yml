@@ -1,0 +1,5 @@
+services:
+  _defaults:
+    tags:
+      - access_check
+  Drupal\example\ServiceMethods\DefaultAccess: ~

@@ -16,18 +16,28 @@ use Psalm\Type\Union;
 
 /**
  * `$entity_type_manager->getStorage('node')` returns the storage of nodes, and that storage loads nodes.
+ * The other handlers and the forms of an entity type have their own class too.
  *
  * Many entity types share a storage class, so the type of the storage carries the class of the entity:
  * `SqlContentEntityStorage<Redirect>`. The class itself has no template parameter.
  */
-final class EntityStorageTypes implements MethodReturnTypeProviderInterface
+final class EntityHandlerTypes implements MethodReturnTypeProviderInterface
 {
     private const MANAGERS = [
         'Drupal\Core\Entity\EntityTypeManagerInterface',
         'Drupal\Core\Entity\EntityTypeManager',
     ];
 
-    /** The classes and interfaces that declare the methods */
+    /** Method of the manager => type of the handler, and the interface that the method declares */
+    private const METHODS = [
+        'getstorage' => ['storage', 'Drupal\Core\Entity\EntityStorageInterface'],
+        'getaccesscontrolhandler' => ['access', 'Drupal\Core\Entity\EntityAccessControlHandlerInterface'],
+        'getviewbuilder' => ['view_builder', 'Drupal\Core\Entity\EntityViewBuilderInterface'],
+        'getlistbuilder' => ['list_builder', 'Drupal\Core\Entity\EntityListBuilderInterface'],
+        'getformobject' => ['form', 'Drupal\Core\Entity\EntityFormInterface'],
+    ];
+
+    /** The classes and interfaces that declare the methods of a storage */
     private const STORAGES = [
         'Drupal\Core\Entity\EntityStorageInterface',
         'Drupal\Core\Entity\EntityStorageBase',
@@ -55,7 +65,10 @@ final class EntityStorageTypes implements MethodReturnTypeProviderInterface
         }
 
         foreach (self::$entity_types->types ?? [] as $type) {
-            $classes[\strtolower($type->storage)] = $type->storage;
+            $storage = $type->handlers['storage'] ?? null;
+            if ($storage !== null) {
+                $classes[\strtolower($storage)] = $storage;
+            }
         }
 
         return \array_values($classes);
@@ -65,7 +78,7 @@ final class EntityStorageTypes implements MethodReturnTypeProviderInterface
     public static function getMethodReturnType(MethodReturnTypeProviderEvent $event): ?Union
     {
         if (\in_array($event->getFqClasslikeName(), self::MANAGERS, true)) {
-            return $event->getMethodNameLowercase() === 'getstorage' ? self::getStorage($event) : null;
+            return self::getHandler($event);
         }
 
         $method = $event->getMethodNameLowercase();
@@ -87,24 +100,71 @@ final class EntityStorageTypes implements MethodReturnTypeProviderInterface
         };
     }
 
-    private static function getStorage(MethodReturnTypeProviderEvent $event): ?Union
+    private static function getHandler(MethodReturnTypeProviderEvent $event): ?Union
     {
-        $argument = $event->getCallArgs()[0]->value ?? null;
-        $id = $argument === null ? null : $event->getSource()->getNodeTypeProvider()->getType($argument);
-        if ($id === null || !$id->isSingleStringLiteral()) {
+        $method = $event->getMethodNameLowercase();
+        if ($method === 'gethandler') {
+            $handler = self::getLiteral($event, 'handler_type', 1);
+            // The same type as getStorage() gives
+            $interface = $handler === 'storage' ? self::METHODS['getstorage'][1] : null;
+        } else {
+            [$handler, $interface] = self::METHODS[$method] ?? [null, null];
+        }
+
+        if ($handler === null) {
             return null;
         }
 
-        $type = self::$entity_types->types[$id->getSingleStringLiteral()->value] ?? null;
+        $id = self::getLiteral($event, 'entity_type_id', 0);
+        $type = $id === null ? null : self::$entity_types->types[$id] ?? null;
+        if ($type === null) {
+            return null;
+        }
+
+        $class = $method === 'getformobject'
+            ? $type->forms[self::getLiteral($event, 'operation', 1) ?? ''] ?? null
+            : $type->handlers[$handler] ?? null;
         $codebase = $event->getSource()->getCodebase();
-        if ($type === null
-            || !$codebase->classOrInterfaceExists($type->storage)
-            || !$codebase->classOrInterfaceExists($type->class)
-        ) {
+        if ($class === null || !$codebase->classOrInterfaceExists($class)) {
             return null;
         }
 
-        return new Union([new TGenericObject($type->storage, [new Union([new TNamedObject($type->class)])])]);
+        // Unlike classImplements(), also right for an interface, such as the declared one itself
+        if ($interface !== null && !$codebase->isTypeContainedByType(
+            new Union([new TNamedObject($class)]),
+            new Union([new TNamedObject($interface)]),
+        )) {
+            return null;
+        }
+
+        if ($handler !== 'storage') {
+            return new Union([new TNamedObject($class)]);
+        }
+
+        return $codebase->classOrInterfaceExists($type->class)
+            ? new Union([new TGenericObject($class, [new Union([new TNamedObject($type->class)])])])
+            : null;
+    }
+
+    /**
+     * The string literal that a call passes for a parameter. Null if the call unpacks any argument.
+     */
+    private static function getLiteral(MethodReturnTypeProviderEvent $event, string $name, int $position): ?string
+    {
+        $value = null;
+        foreach ($event->getCallArgs() as $index => $argument) {
+            if ($argument->unpack) {
+                return null;
+            }
+
+            if ($argument->name === null ? $index === $position : $argument->name->name === $name) {
+                $value = $argument->value;
+            }
+        }
+
+        $type = $value === null ? null : $event->getSource()->getNodeTypeProvider()->getType($value);
+
+        return $type !== null && $type->isSingleStringLiteral() ? $type->getSingleStringLiteral()->value : null;
     }
 
     private static function getEntity(MethodReturnTypeProviderEvent $event): ?TNamedObject
@@ -117,8 +177,9 @@ final class EntityStorageTypes implements MethodReturnTypeProviderInterface
         $class = $event->getCalledFqClasslikeName() ?? $event->getFqClasslikeName();
         $entity = null;
         foreach (self::$entity_types->types ?? [] as $type) {
-            if (\strtolower($type->storage) === \strtolower($class)) {
-                if ($entity !== null || \in_array($type->storage, self::STORAGES, true)) {
+            $storage = $type->handlers['storage'] ?? null;
+            if ($storage !== null && \strtolower($storage) === \strtolower($class)) {
+                if ($entity !== null || \in_array($storage, self::STORAGES, true)) {
                     return null;
                 }
 

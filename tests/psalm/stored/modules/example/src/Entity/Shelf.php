@@ -13,6 +13,8 @@ use Drupal\Core\StringTranslation\TranslatableMarkup;
 #[ContentEntityType(id: 'example_shelf', label: new TranslatableMarkup('Shelf'), entity_keys: ['id' => 'id', 'bundle' => 'shop'])]
 abstract class Shelf extends ContentEntityBase
 {
+    private const DIRECTIONS = ['AllowedValues' => ['choices' => ['North', 'South']]];
+
     #[\Override]
     public static function baseFieldDefinitions(EntityTypeInterface $entity_type): array
     {
@@ -34,6 +36,12 @@ abstract class Shelf extends ContentEntityBase
         $fields['other_replaced'] = BaseFieldDefinition::create('link')
             ->addPropertyConstraints('title', ['AllowedValues' => ['choices' => ['North', 'South']]])
             ->setPropertyConstraints('uri', ['Length' => ['max' => 32]]);
+        $fields['replaced_by_constant'] = BaseFieldDefinition::create('link')
+            ->addPropertyConstraints('title', ['AllowedValues' => ['choices' => ['North', 'South']]])
+            ->setPropertyConstraints('title', self::DIRECTIONS);
+        $fields['replaced_by_spread'] = BaseFieldDefinition::create('link')
+            ->addPropertyConstraints('title', ['AllowedValues' => ['choices' => ['North', 'South']]])
+            ->setPropertyConstraints('title', [...self::DIRECTIONS, 'Length' => ['max' => 32]]);
         $fields['whole_field'] = BaseFieldDefinition::create('string')
             ->addConstraint('AllowedValues', ['choices' => ['red', 'blue']])
             ->setPropertyConstraints('value', ['Length' => ['max' => 32]]);

@@ -192,12 +192,18 @@ final class DefinitionFile
 
             $has_class = $has_class || $name === 'setClass';
             $property = \str_ends_with($name, 'PropertyConstraints') ? self::getString($arguments[0]->value ?? null) : null;
-            // The last call comes first here, and setPropertyConstraints() replaces what earlier calls said of the property
             if ($property === null || !isset($replaced[$property])) {
                 $restricted = [...$restricted, ...self::getRestricted($name, $arguments)];
             }
 
-            if ($property !== null && $name === 'setPropertyConstraints') {
+            // The last call comes first here, and setPropertyConstraints() replaces what earlier calls said of the
+            // property. If not all of its constraints can be read, the earlier ones may still be among them.
+            $constraints = $arguments[1]->value ?? null;
+            if ($property !== null
+                && $name === 'setPropertyConstraints'
+                && $constraints instanceof Array_
+                && !\in_array(null, self::getKeys($constraints), true)
+            ) {
                 $replaced[$property] = true;
             }
 

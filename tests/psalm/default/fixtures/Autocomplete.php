@@ -62,17 +62,18 @@ final class MatchController
             'sparse' => new JsonResponse([5 => ['label' => $text]]),
             'mixed' => new JsonResponse($request->query->all()['q']),
             'int' => new JsonResponse([['label' => (int) $text]]),
+            'specialized' => $this->specialized(Html::escape($text)),
             default => new JsonResponse([['value' => $text, 'label' => 'x', 'name' => $text]]),
         };
     }
 
-    // setData() replaces what the response had
+    // setData() replaces what the response had, in the variable and in what it returns
     public function replaced(Request $request): JsonResponse
     {
-        $response = new JsonResponse($this->find($request->query->getString('q')));
-        $response->setData([]);
+        $response = $this->respond($request->query->getString('q'));
+        $returned = $response->setData([]);
 
-        return $response;
+        return $request->query->has('q') ? $response : $returned;
     }
 
     // Psalm keeps the taints of the labels that these loops replace
@@ -123,6 +124,17 @@ final class MatchController
     private function item(string $text): array
     {
         return ['label' => $text];
+    }
+
+    private function respond(string $text): JsonResponse
+    {
+        return new JsonResponse($this->find($text));
+    }
+
+    /** @psalm-taint-specialize */
+    private function specialized(string $label): JsonResponse
+    {
+        return new JsonResponse([['label' => $label]]);
     }
 
     /** @return list<array{label: string}> */

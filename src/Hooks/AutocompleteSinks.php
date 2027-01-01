@@ -20,8 +20,9 @@ use PhpParser\Node\Stmt\Expression;
 use PhpParser\Node\Stmt\Foreach_;
 use Psalm\Codebase;
 use Psalm\CodeLocation;
-use Psalm\Context;
 use Psalm\DrupalPlugin\Project;
+use Psalm\Internal\Analyzer\FunctionLikeAnalyzer;
+use Psalm\Internal\Analyzer\StatementsAnalyzer;
 use Psalm\Internal\DataFlow\DataFlowNode;
 use Psalm\Plugin\EventHandler\AfterExpressionAnalysisInterface;
 use Psalm\Plugin\EventHandler\AfterStatementAnalysisInterface;
@@ -60,9 +61,6 @@ final class AutocompleteSinks implements AfterExpressionAnalysisInterface, After
     /** @var array<string, DataFlowNode> the arrays that a loop has escaped the labels of */
     private static array $escaped = [];
 
-    /** @var array<string, DataFlowNode> the data of responses, and the variables that got it */
-    private static array $data = [];
-
     public static function configure(Project $project): void
     {
         self::$controllers = $project->getRouteControllers();
@@ -78,12 +76,8 @@ final class AutocompleteSinks implements AfterExpressionAnalysisInterface, After
                     self::addSink($event, $item->value);
                 }
             }
-        } elseif ($expr instanceof Assign) {
-            if (self::isItem($expr->var, self::KEY)) {
-                self::addSink($event, $expr->expr);
-            } else {
-                self::followData($event, $expr);
-            }
+        } elseif ($expr instanceof Assign && self::isItem($expr->var, self::KEY)) {
+            self::addSink($event, $expr->expr);
         } elseif ($expr instanceof New_) {
             self::keepData($event, $expr, '__construct');
         } elseif ($expr instanceof MethodCall
@@ -169,9 +163,12 @@ final class AutocompleteSinks implements AfterExpressionAnalysisInterface, After
         $types = $source->getNodeTypeProvider();
         $argument = self::getDataArgument($call);
         $data = $argument === null ? null : $types->getType($argument);
-        $parents = $data !== null && self::canBeList($data) ? \array_diff_key($data->parent_nodes, self::$escaped) : [];
-        // A new response has no earlier data, which setData() replaces
-        if ($parents === [] && $call instanceof New_) {
+        $parents = $data !== null && self::canBeList($data) && !self::isSpecialized($source)
+            ? \array_diff_key($data->parent_nodes, self::$escaped)
+            : [];
+        $old = $call instanceof MethodCall ? $types->getType($call->var)->parent_nodes ?? [] : [];
+        // Nothing to keep, and no earlier data for setData() to replace
+        if ($parents === [] && $old === []) {
             return;
         }
 
@@ -181,64 +178,61 @@ final class AutocompleteSinks implements AfterExpressionAnalysisInterface, After
             return;
         }
 
-        $node = $argument === null || $parents === []
-            ? null
-            : self::addData($codebase, $source, new CodeLocation($source, $argument), $parents);
-        $nodes = $node === null ? [] : [$node->id => $node];
+        $nodes = [];
+        // The object as it was before setData(), which keeps every taint but the one of the data
+        if ($old !== []) {
+            $nodes = self::addNode($codebase, $source, $call, 'JSON response', $old, self::CARRIER);
+        }
+
+        if ($argument !== null && $parents !== []) {
+            // Every other taint ends here, also the carrier that the data has from an int
+            $not_html = TaintKind::ALL & ~TaintKind::INPUT_HTML;
+            $html = self::addNode($codebase, $source, $argument, 'HTML of JSON data', $parents, $not_html);
+            $nodes += self::addNode($codebase, $source, $argument, 'JSON data', $html, TaintKind::INPUT_HTML, self::CARRIER);
+        }
+
         $types->setType($call, $type->addParentNodes($nodes));
 
         // setData() returns the object, but the variable that it is called on has its own type
-        if ($call instanceof MethodCall && $call->var instanceof Variable && \is_string($call->var->name)) {
-            self::replaceData($event->getContext(), '$' . $call->var->name, $nodes);
+        $name = $call instanceof MethodCall && $call->var instanceof Variable ? $call->var->name : null;
+        $context = $event->getContext();
+        if (\is_string($name) && isset($context->vars_in_scope['$' . $name])) {
+            $context->vars_in_scope['$' . $name] = $context->vars_in_scope['$' . $name]->setParentNodes($nodes);
         }
     }
 
     /**
-     * A node for the response object with the HTML taint of the data, as the carrier
-     *
-     * @param array<string, DataFlowNode> $parents
+     * Psalm walks the body of a specialized function with all taints, so that the carrier comes back on a label that
+     * the caller has escaped
      */
-    private static function addData(
+    private static function isSpecialized(StatementsSource $source): bool
+    {
+        $function = $source->getSource();
+
+        return $source instanceof StatementsAnalyzer
+            && $function instanceof FunctionLikeAnalyzer
+            && $function->getFunctionLikeStorage($source)->specialize_call;
+    }
+
+    /**
+     * @param array<string, DataFlowNode> $parents
+     * @return array<string, DataFlowNode> the new node, which the parents flow into
+     */
+    private static function addNode(
         Codebase $codebase,
         StatementsSource $source,
-        CodeLocation $location,
+        Expr $expr,
+        string $label,
         array $parents,
-    ): DataFlowNode {
-        // Every other taint ends here, also the carrier that the data has from an int
-        $html = $codebase->getTaintNode($source, 'HTML of JSON data', $location);
+        int $removed,
+        int $added = 0,
+    ): array {
+        $node = $codebase->getTaintNode($source, $label, new CodeLocation($source, $expr));
         foreach ($parents as $parent) {
-            $codebase->addTaintPath($source, $parent, $html, '=', 0, TaintKind::ALL & ~TaintKind::INPUT_HTML);
+            $codebase->addTaintPath($source, $parent, $node, '=', $added, $removed);
         }
 
-        $node = $codebase->getTaintNode($source, 'JSON data', $location);
-        $codebase->addTaintPath($source, $html, $node, '=', self::CARRIER, TaintKind::INPUT_HTML);
-        self::$data[$node->id] = $node;
-
-        return $node;
-    }
-
-    /** @param array<string, DataFlowNode> $nodes those of the new data, which take the place of the earlier ones */
-    private static function replaceData(Context $context, string $variable, array $nodes): void
-    {
-        $type = $context->vars_in_scope[$variable] ?? null;
-        if ($type !== null) {
-            $kept = \array_diff_key($type->parent_nodes, self::$data);
-            $context->vars_in_scope[$variable] = $type->setParentNodes($kept + $nodes);
-        }
-    }
-
-    /** A variable that gets a response has a node of its own, which setData() has to drop too */
-    private static function followData(AfterExpressionAnalysisEvent $event, Assign $assignment): void
-    {
-        $name = $assignment->var instanceof Variable ? $assignment->var->name : null;
-        if (self::$data === [] || !\is_string($name)) {
-            return;
-        }
-
-        $value = $event->getStatementsSource()->getNodeTypeProvider()->getType($assignment->expr);
-        if ($value !== null && \array_intersect_key($value->parent_nodes, self::$data) !== []) {
-            self::$data += $event->getContext()->vars_in_scope['$' . $name]->parent_nodes ?? [];
-        }
+        return [$node->id => $node];
     }
 
     /** A list of matches is an array, of which nothing says that it is no list */

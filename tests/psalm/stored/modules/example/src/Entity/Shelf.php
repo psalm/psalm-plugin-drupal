@@ -25,6 +25,18 @@ abstract class Shelf extends ContentEntityBase
             ->addPropertyConstraints('value', ['Length' => ['max' => 32]]);
         $fields['shop'] = BaseFieldDefinition::create('link')
             ->addPropertyConstraints('title', ['AllowedValues' => ['choices' => ['North', 'South']]]);
+        $fields['replaced'] = BaseFieldDefinition::create('link')
+            ->addPropertyConstraints('title', ['AllowedValues' => ['choices' => ['North', 'South']]])
+            ->setPropertyConstraints('title', ['Length' => ['max' => 32]]);
+        $fields['added_after'] = BaseFieldDefinition::create('link')
+            ->setPropertyConstraints('title', ['Length' => ['max' => 32]])
+            ->addPropertyConstraints('title', ['AllowedValues' => ['choices' => ['North', 'South']]]);
+        $fields['other_replaced'] = BaseFieldDefinition::create('link')
+            ->addPropertyConstraints('title', ['AllowedValues' => ['choices' => ['North', 'South']]])
+            ->setPropertyConstraints('uri', ['Length' => ['max' => 32]]);
+        $fields['whole_field'] = BaseFieldDefinition::create('string')
+            ->addConstraint('AllowedValues', ['choices' => ['red', 'blue']])
+            ->setPropertyConstraints('value', ['Length' => ['max' => 32]]);
 
         return $fields;
     }

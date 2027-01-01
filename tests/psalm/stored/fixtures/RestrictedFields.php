@@ -54,3 +54,13 @@ function one_property(Shelf $shelf): void
     Markup::create($shops[0]['title']);
     Markup::create($shops[0]['uri']); // error: TaintedStoredHtml
 }
+
+/** setPropertyConstraints() replaces the earlier constraints of that property, and nothing else */
+function replaced_constraints(Shelf $shelf): void
+{
+    Markup::create($shelf->get('replaced')->title); // error: TaintedStoredHtml
+    Markup::create($shelf->get('added_after')->title);
+    Markup::create($shelf->get('other_replaced')->title);
+    Markup::create($shelf->get('other_replaced')->uri); // error: TaintedStoredHtml
+    Markup::create($shelf->get('whole_field')->value);
+}

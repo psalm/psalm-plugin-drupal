@@ -182,6 +182,7 @@ final class DefinitionFile
         $target = null;
         $has_class = false;
         $restricted = [];
+        $replaced = [];
         while ($expr instanceof MethodCall) {
             $name = $expr->name instanceof Identifier ? $expr->name->name : '';
             $arguments = $expr->isFirstClassCallable() ? [] : $expr->getArgs();
@@ -190,7 +191,16 @@ final class DefinitionFile
             }
 
             $has_class = $has_class || $name === 'setClass';
-            $restricted = [...$restricted, ...self::getRestricted($name, $arguments)];
+            $property = \str_ends_with($name, 'PropertyConstraints') ? self::getString($arguments[0]->value ?? null) : null;
+            // The last call comes first here, and setPropertyConstraints() replaces what earlier calls said of the property
+            if ($property === null || !isset($replaced[$property])) {
+                $restricted = [...$restricted, ...self::getRestricted($name, $arguments)];
+            }
+
+            if ($property !== null && $name === 'setPropertyConstraints') {
+                $replaced[$property] = true;
+            }
+
             $expr = $expr->var;
         }
 

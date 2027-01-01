@@ -17,3 +17,6 @@ interface ContextProviderInterface
 
     public function forgotten(): void; // error: PossiblyUnusedMethod "ContextProviderInterface::forgotten"
 }
+
+/** The class of core that calls them */
+final class LazyContextRepository {}

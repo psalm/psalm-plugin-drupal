@@ -13,3 +13,7 @@ services:
     class: Drupal\Core\Validation\GuestConstraint
   guest.optimizer:
     class: Drupal\Core\Asset\AssetCollectionGroupOptimizerInterface
+  cache_contexts_manager:
+    class: Drupal\Core\Cache\Context\CacheContextsManager
+  context.repository:
+    class: Drupal\Core\Plugin\Context\LazyContextRepository

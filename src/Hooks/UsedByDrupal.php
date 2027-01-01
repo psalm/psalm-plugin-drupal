@@ -40,20 +40,26 @@ final class UsedByDrupal implements AfterCodebasePopulatedInterface
     /** `callback: Class::method` or `callback: [Class, method]` of a constraint */
     private const IN_SCHEMA = '/^[^#\n]*\bcallback:[\s["\'-]*\\\\?(Drupal\\\\\w+\\\\[\w\\\\]+)(?:::|["\']?\s*(?:,|\n\s*-)\s*["\']?)(\w+)/m';
 
-    /** Core calls these on services that it gets from the container by an ID that it does not know */
-    private const ON_TAGGED_SERVICES = [
-        'Drupal\Core\Cache\Context\CalculatedCacheContextInterface::getLabel',
-        'Drupal\Core\Cache\Context\CalculatedCacheContextInterface::getContext',
-        'Drupal\Core\Cache\Context\CalculatedCacheContextInterface::getCacheableMetadata',
-        'Drupal\Core\Plugin\Context\ContextProviderInterface::getRuntimeContexts',
-        'Drupal\Core\Plugin\Context\ContextProviderInterface::getAvailableContexts',
-    ];
-
-    // @todo-by 2027-06-01 remove these if core is fixed: https://github.com/psalm/psalm-plugin-drupal/issues/147
-    /** Core calls these on a value whose type it declares wrongly or not at all */
-    private const ON_WRONG_TYPES = [
-        'Drupal\Core\Asset\AssetCollectionGroupOptimizerInterface::optimizeGroup',
-        'Drupal\jsonapi\Query\Sort::fields',
+    /**
+     * Classes of core => the methods that they call on a value whose type Psalm cannot know. Without the class in the
+     * project, nothing there calls them.
+     */
+    private const CALLS = [
+        // On services that they get from the container by an ID
+        'Drupal\Core\Cache\Context\CacheContextsManager' => [
+            'Drupal\Core\Cache\Context\CalculatedCacheContextInterface::getLabel',
+            'Drupal\Core\Cache\Context\CalculatedCacheContextInterface::getContext',
+            'Drupal\Core\Cache\Context\CalculatedCacheContextInterface::getCacheableMetadata',
+        ],
+        'Drupal\Core\Plugin\Context\LazyContextRepository' => [
+            'Drupal\Core\Plugin\Context\ContextProviderInterface::getRuntimeContexts',
+            'Drupal\Core\Plugin\Context\ContextProviderInterface::getAvailableContexts',
+        ],
+        // @todo-by 2027-06-01 remove these if core is fixed: https://github.com/psalm/psalm-plugin-drupal/issues/147
+        'Drupal\system\Controller\AssetControllerBase' => [
+            'Drupal\Core\Asset\AssetCollectionGroupOptimizerInterface::optimizeGroup',
+        ],
+        'Drupal\jsonapi\Controller\EntityResource' => ['Drupal\jsonapi\Query\Sort::fields'],
     ];
 
     private const HOOK = 'drupal\core\hook\attribute\hook';
@@ -115,6 +121,11 @@ final class UsedByDrupal implements AfterCodebasePopulatedInterface
             if ($file !== null && $codebase->config->isInProjectDirs($file)) {
                 self::referenceClass($codebase, $storage, $file);
                 $is_core_analyzed = $is_core_analyzed || $is_in_core($file);
+                if ($core !== null) {
+                    foreach (self::CALLS[$storage->name] ?? [] as $method) {
+                        $codebase->methodExists($method, source_file_path: $core . '/core.services.yml');
+                    }
+                }
             }
         }
 
@@ -135,12 +146,6 @@ final class UsedByDrupal implements AfterCodebasePopulatedInterface
                 foreach ($matches as $match) {
                     $codebase->methodExists($match[1] . '::' . $match[2], source_file_path: $file);
                 }
-            }
-        }
-
-        if ($core !== null && $is_core_analyzed) {
-            foreach ([...self::ON_TAGGED_SERVICES, ...self::ON_WRONG_TYPES] as $method) {
-                $codebase->methodExists($method, source_file_path: $core . '/core.services.yml');
             }
         }
     }

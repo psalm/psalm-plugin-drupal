@@ -14,3 +14,6 @@ interface CalculatedCacheContextInterface
 
     public function forgotten(): void; // error: PossiblyUnusedMethod "CalculatedCacheContextInterface::forgotten"
 }
+
+/** The class of core that calls them */
+final class CacheContextsManager {}

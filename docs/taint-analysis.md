@@ -21,6 +21,7 @@ A form configures the site if it extends `ConfigFormBase`, belongs to a plugin o
 | the text of `t()` and `TranslatableMarkup`, and their `@`, `%` and `:` arguments in SQL | those arguments in HTML, unless `@` or `%` holds markup: core escapes them |
 | `Connection::query()`, `prepareStatement()`, `queryTemporary()`, `where()`, `having()`, `addExpression()`, `expression()`, joins, `new UpsertUpdateExpression()` | placeholders and `condition()` |
 | `#template` of an `inline_template` | its `#context` |
+| `label` of the matches in a `JsonResponse`, if a form names the route of the controller in `#autocomplete_route_name` | `value` and the other keys, and any other `JsonResponse` |
 | `Response` with another type or without one | `JsonResponse`, and a `Response` whose constructor gets an attachment or the type `text/plain`, `text/csv`, `text/css`, `application/json` or `application/pdf` |
 | `#pre_render`, `#lazy_builder` and other callbacks in a render array | |
 | `TrustedRedirectResponse`, also through `Url::fromUri()` and `assemble()` (not for `base:` URIs) | `RedirectResponse`: Drupal keeps it on the site |

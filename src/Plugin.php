@@ -41,6 +41,7 @@ final class Plugin implements
         Hooks\RedirectSinks::class,
         Hooks\RenderArraySinks::class,
         Hooks\PlaceholderTaints::class,
+        Hooks\HelperTaints::class,
         Hooks\CallbackReferences::class,
         Hooks\UsedByDrupal::class,
         Hooks\EntityStorageTypes::class,

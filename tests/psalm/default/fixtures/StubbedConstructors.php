@@ -131,6 +131,61 @@ final class OwnAssembler extends UnroutedUrlAssembler
     }
 }
 
+/** The constructor of Request calls initialize(), so what that sets has a value */
+final class Initialized extends Request
+{
+    protected string $id;
+    protected string $label;
+    protected string $forgotten; // error: PropertyNotSetInConstructor "Initialized::$forgotten"
+
+    public function initialize(array $query = [], array $request = [], array $attributes = [], array $cookies = [], array $files = [], array $server = [], $content = null): void
+    {
+        parent::initialize($query, $request, $attributes, $cookies, $files, $server, $content);
+        $this->id = 'id';
+        $this->setLabel();
+    }
+
+    private function setLabel(): void
+    {
+        $this->label = 'label';
+    }
+}
+
+/** The same for getName() of UploadedFile */
+final class Renamed extends UploadedFile
+{
+    protected string $suffix;
+
+    protected function getName(string $name): string
+    {
+        $this->suffix = '.txt';
+
+        return parent::getName($name) . $this->suffix;
+    }
+}
+
+/** A constructor of its own that does not call that of Request does not call initialize() */
+// error: PropertyNotSetInConstructor "Uninitialized::$attributes "
+// error: PropertyNotSetInConstructor "Uninitialized::$cookies "
+// error: PropertyNotSetInConstructor "Uninitialized::$files "
+// error: PropertyNotSetInConstructor "Uninitialized::$headers "
+// error: PropertyNotSetInConstructor "Uninitialized::$query "
+// error: PropertyNotSetInConstructor "Uninitialized::$request "
+// error: PropertyNotSetInConstructor "Uninitialized::$server "
+final class Uninitialized extends Request
+{
+    protected string $id; // error: PropertyNotSetInConstructor "Uninitialized::$id"
+
+    public function __construct()
+    {
+    }
+
+    public function initialize(array $query = [], array $request = [], array $attributes = [], array $cookies = [], array $files = [], array $server = [], $content = null): void
+    {
+        $this->id = 'id';
+    }
+}
+
 final class OwnSettings extends Config
 {
     protected string $label;

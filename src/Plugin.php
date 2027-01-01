@@ -105,6 +105,7 @@ final class Plugin implements
         Hooks\ClassFileLocator::configure($project);
         Hooks\ServiceReturnTypeProvider::configure($project);
         Hooks\ServiceReferences::configure($project);
+        Hooks\CallbackReferences::configure($project);
         Hooks\RouteParameterTaints::configure($project);
         Hooks\FormValueTaints::configure($project);
         Hooks\UsedByDrupal::configure($project);

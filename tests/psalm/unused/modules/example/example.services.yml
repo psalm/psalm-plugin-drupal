@@ -85,3 +85,15 @@ services:
     class: Drupal\example\MethodCalls\Altered
   example.resource:
     class: Drupal\example\Hook\Resource
+  example.configured_optional:
+    class: stdClass
+    factory: ['@?example.configurator', 'create']
+    configurator: ['@?example.configurator=', 'configureOptional']
+  example.replaced:
+    class: stdClass
+    factory: ['@example.configurator', 'createOld']
+    configurator: ['@example.configurator', 'configureOld']
+    calls:
+      - [setOld, []]
+    tags:
+      - { name: service_collector, tag: example_item, call: addOld }

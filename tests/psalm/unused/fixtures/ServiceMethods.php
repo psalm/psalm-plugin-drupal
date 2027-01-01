@@ -23,6 +23,22 @@ final class Configurator
 {
     public function configure(): void {}
 
+    /** As an optional reference */
+    public function configureOptional(): void {}
+
+    public function create(): \stdClass
+    {
+        return new \stdClass();
+    }
+
+    /** Only the definition that another file replaces names them */
+    public function configureOld(): void {} // error: PossiblyUnusedMethod "Configurator::configureOld"
+
+    public function createOld(): \stdClass // error: PossiblyUnusedMethod "Configurator::createOld"
+    {
+        return new \stdClass();
+    }
+
     /** The alias with the name of StaticConfigurator points at this class, but without an `@` it is no service */
     public function configureStatic(): void {} // error: PossiblyUnusedMethod "Configurator::configureStatic"
 }
@@ -61,10 +77,29 @@ final class DefaultAccess
 
 final class Collector
 {
-    public function addItem(): void {}
+    public function addItem(\Countable $item): void
+    {
+        echo \count($item);
+    }
 
-    public function addHandler(): void {}
+    public function addHandler(\Countable $handler): void
+    {
+        echo \count($handler);
+    }
 
     /** The constructor gets the IDs, and nothing calls a method */
     public function addId(): void {} // error: PossiblyUnusedMethod "Collector::addId"
+}
+
+/** The file of a later module replaces the whole definition of the service */
+final class Replacing
+{
+    public function setNew(): void {}
+
+    /** By the `_defaults` of that file */
+    public function access(): void {}
+
+    public function setOld(): void {} // error: PossiblyUnusedMethod "Replacing::setOld"
+
+    public function addOld(): void {} // error: PossiblyUnusedMethod "Replacing::addOld"
 }

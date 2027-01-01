@@ -179,8 +179,12 @@ final class Project
         }
 
         $definitions = \array_replace([], ...\array_values($files));
-        foreach ($files as $file => $services) {
-            $this->service_methods[$file] = self::findServiceMethods($services, $definitions);
+        $replaced = [];
+        foreach (\array_reverse($files) as $file => $services) {
+            // The definition of a later file replaces the whole one of this file
+            $this->service_methods[$file] = self::findServiceMethods(\array_diff_key($services, $replaced), $definitions);
+            unset($services['_defaults']);
+            $replaced += $services;
         }
 
         $classes = [];
@@ -270,7 +274,8 @@ final class Project
 
         return match (true) {
             $name === null || $method === null => self::getString($definition, $key),
-            \str_starts_with($name, '@') => \substr($name, 1) . ':' . $method,
+            // `@?` is an optional reference. Drupal drops a `=` at the end.
+            \str_starts_with($name, '@') => \rtrim(\ltrim($name, '@?'), '=') . ':' . $method,
             // Without an `@` it is a class, also if a service has its name
             default => $name . '::' . $method,
         };

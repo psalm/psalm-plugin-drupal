@@ -79,7 +79,8 @@ final class UsedByDrupal implements AfterCodebasePopulatedInterface
     {
         $codebase = $event->getCodebase();
         // Not found in the text below: the class of `service:method` is in another file
-        foreach (self::$project?->getRouteMethods() ?? [] as $file => $methods) {
+        $named = [...self::$project?->getRouteMethods() ?? [], ...self::$project?->getFactoryMethods() ?? []];
+        foreach ($named as $file => $methods) {
             foreach ($methods as $method) {
                 $codebase->methodExists($method, source_file_path: $file);
             }

@@ -22,3 +22,18 @@ services:
     class: Drupal\example\EventSubscriber\ConfigSubscriber
     tags:
       - { name: event_subscriber }
+  example.maker:
+    class: Drupal\example\ServiceFactories\Maker
+  Drupal\example\ServiceFactories\StaticMaker: '@example.maker'
+  example.made_by_list:
+    class: stdClass
+    factory: ['@example.maker', 'fromList']
+  example.made_by_string:
+    class: stdClass
+    factory: example.maker:fromString
+  example.made_by_class:
+    class: stdClass
+    factory: ['Drupal\example\ServiceFactories\StaticMaker', 'fromClass']
+  example.made_by_nothing:
+    class: stdClass
+    factory: ['@example.maker', 'missing']

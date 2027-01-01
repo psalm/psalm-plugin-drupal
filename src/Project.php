@@ -38,6 +38,9 @@ final class Project
     /** @var array<string, string> service id or alias => why it is deprecated */
     private array $deprecations = [];
 
+    /** @var array<string, list<string>> services file => its factories, as `service:method` or `Class::method` */
+    private array $factories = [];
+
     /** @var array<string, array<array-key, mixed>>|null routing file => its content */
     private ?array $routing = null;
 
@@ -176,6 +179,21 @@ final class Project
             if ($services !== null) {
                 $definitions = \array_replace($definitions, $services);
             }
+
+            foreach (\array_filter($services ?? [], \is_array(...)) as $definition) {
+                $pair = self::getArray($definition, 'factory') ?? [];
+                $name = self::getString($pair, '0');
+                $method = self::getString($pair, '1');
+                $factory = match (true) {
+                    $name === null || $method === null => self::getString($definition, 'factory'),
+                    \str_starts_with($name, '@') => \substr($name, 1) . ':' . $method,
+                    // Without an `@` it is a class, also if a service has its name
+                    default => $name . '::' . $method,
+                };
+                if ($factory !== null) {
+                    $this->factories[$file][] = $factory;
+                }
+            }
         }
 
         $classes = [];
@@ -197,6 +215,18 @@ final class Project
         }
 
         return $this->services = $classes;
+    }
+
+    /**
+     * The methods that create services
+     *
+     * @return array<string, list<string>> services file => `class::method` in lower case
+     */
+    public function getFactoryMethods(): array
+    {
+        $this->getServices();
+
+        return \array_map($this->resolveCallbacks(...), $this->factories);
     }
 
     /**

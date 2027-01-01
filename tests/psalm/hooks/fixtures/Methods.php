@@ -124,6 +124,17 @@ namespace Drupal\example\Hook {
         }
     }
 
+    /** The two attributes name the same method */
+    #[Hook('entity_insert')]
+    #[Hook('form_alter', method: '__invoke')]
+    final class InvokedTwiceHook
+    {
+        public function __invoke(&$a)
+        {
+            assertType('array|\Drupal\Core\Entity\EntityInterface', $a);
+        }
+    }
+
     /** Each class that uses the trait shares the method, and its parents can declare other types */
     trait InsertHooks
     {
@@ -190,6 +201,24 @@ namespace Drupal\example\Hook {
         public function count() // error: InvalidReturnType
         {
             return 'text'; // error: InvalidReturnStatement
+        }
+    }
+
+    interface Themer
+    {
+        /**
+         * @param array $existing
+         */
+        public function theme($existing); // error: MissingReturnType
+    }
+
+    /** The interface documents only the parameter */
+    final class ThemerHooks implements Themer
+    {
+        #[Hook('theme')]
+        public function theme($existing) // error: InvalidReturnType
+        {
+            return 5; // error: InvalidReturnStatement
         }
     }
 

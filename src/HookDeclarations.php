@@ -27,6 +27,8 @@ final class HookDeclarations
     /** A part of a name that stands for others: `FORM_ID` in `form_FORM_ID_alter` */
     private const PLACEHOLDER = '/(?<![A-Za-z])[A-Z]+(?:_[A-Z]+)*(?![A-Za-z])/';
 
+    private const CONTENT_ENTITY = 'Drupal\Core\Entity\ContentEntityInterface';
+
     /** The types of core that its declarations do not have, null for one that stays unknown */
     private const CORRECTED = [
         // AjaxResponse passes commands that are rendered, not objects
@@ -40,6 +42,23 @@ final class HookDeclarations
         'entity_base_field_info_alter' => ['array'],
         'entity_bundle_field_info_alter' => ['array'],
         'entity_field_storage_info_alter' => ['array'],
+        // Only ContentEntityStorageBase invokes these hooks, and the examples call methods of a content entity
+        'ENTITY_TYPE_revision_create' => [self::CONTENT_ENTITY, self::CONTENT_ENTITY],
+        'entity_revision_create' => [self::CONTENT_ENTITY, self::CONTENT_ENTITY],
+        'ENTITY_TYPE_revision_delete' => [self::CONTENT_ENTITY],
+        'entity_revision_delete' => [self::CONTENT_ENTITY],
+        'ENTITY_TYPE_translation_insert' => [self::CONTENT_ENTITY],
+        'entity_translation_insert' => [self::CONTENT_ENTITY],
+        // The entity itself invokes the hook, and the example calls a method that the declared interface does not have
+        'field_storage_config_update_forbid' => [
+            'Drupal\field\Entity\FieldStorageConfig',
+            'Drupal\field\Entity\FieldStorageConfig',
+        ],
+        // The examples use what only the usual SQL class has, not the declared type
+        'migrate_MIGRATION_ID_prepare_row' => [1 => null],
+        'migrate_prepare_row' => [1 => null],
+        'query_alter' => [null],
+        'views_query_alter' => [1 => null],
         // The purged field can also be a base field
         'field_purge_field' => ['Drupal\Core\Field\FieldDefinitionInterface'],
         'field_purge_field_storage' => ['Drupal\Core\Field\FieldStorageDefinitionInterface'],

@@ -76,6 +76,66 @@ function corrected_field_purge_field($field)
     assertType('\Drupal\Core\Field\FieldDefinitionInterface', $field);
 }
 
+/** Implements hook_entity_revision_create(). */
+function corrected_entity_revision_create($new_revision, $entity)
+{
+    $new_revision->set('title', $entity->get('title'));
+}
+
+/** Implements hook_ENTITY_TYPE_revision_create() for nodes. */
+function corrected_node_revision_create($new_revision, $entity)
+{
+    $new_revision->set('title', $entity->get('title'));
+}
+
+/** Implements hook_entity_revision_delete(). */
+function corrected_entity_revision_delete($entity)
+{
+    $entity->getRevisionId();
+}
+
+/** Implements hook_ENTITY_TYPE_revision_delete() for nodes. */
+function corrected_node_revision_delete($entity)
+{
+    $entity->getRevisionId();
+}
+
+/** Implements hook_entity_translation_insert(). */
+function corrected_entity_translation_insert($translation)
+{
+    $translation->getUntranslated();
+}
+
+/** Implements hook_ENTITY_TYPE_translation_insert() for nodes. */
+function corrected_node_translation_insert($translation)
+{
+    $translation->getUntranslated();
+}
+
+/** Implements hook_field_storage_config_update_forbid(). */
+function corrected_field_storage_config_update_forbid($field_storage, $prior_field_storage)
+{
+    $field_storage->hasData();
+    $prior_field_storage->hasData();
+}
+
+/** Implements hook_query_alter(). Most queries have more methods than the declared interface. */
+function corrected_query_alter($query) // error: MissingParamType
+{
+}
+
+/** Implements hook_views_query_alter(). */
+function corrected_views_query_alter($view, $query) // error: MissingParamType "$query"
+{
+    assertType('\Drupal\views\ViewExecutable', $view);
+}
+
+/** Implements hook_migrate_MIGRATION_ID_prepare_row() for the migration example. */
+function corrected_migrate_example_prepare_row($row, $source) // error: MissingParamType "$source"
+{
+    assertType('\Drupal\migrate\Row', $row);
+}
+
 /** Implements hook_update_N(). */
 function corrected_update_8001(&$sandbox)
 {

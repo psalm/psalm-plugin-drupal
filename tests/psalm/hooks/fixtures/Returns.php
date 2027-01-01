@@ -72,7 +72,7 @@ function returns_null_cron() // error: MissingReturnType
 }
 
 /** Implements hook_migrate_prepare_row(). Drupal skips the row, although the declaration has `void`. */
-function returns_migrate_prepare_row($row, $source, $migration) // error: MissingReturnType
+function returns_migrate_prepare_row($row, $source, $migration) // error: MissingParamType "$source", MissingReturnType
 {
     return false;
 }

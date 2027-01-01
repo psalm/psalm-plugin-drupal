@@ -16,7 +16,6 @@ use Psalm\Plugin\EventHandler\Event\AfterCodebasePopulatedEvent;
 use Psalm\Plugin\EventHandler\Event\BeforeAddIssueEvent;
 use Psalm\Storage\FunctionLikeParameter;
 use Psalm\Storage\FunctionLikeStorage;
-use Psalm\Storage\MethodStorage;
 use Psalm\Type;
 use Psalm\Type\Union;
 
@@ -79,13 +78,28 @@ final class HookTypes implements AfterCodebasePopulatedInterface, BeforeAddIssue
                 continue;
             }
 
-            foreach (UsedByDrupal::getHookMethods($codebase, $storage) as $name => $hooks) {
-                $name = $name ?: '__invoke';
+            $methods = UsedByDrupal::getHookMethods($codebase, $storage);
+            if (isset($methods[''])) {
+                $methods['__invoke'] = [...$methods[''], ...$methods['__invoke'] ?? []];
+                unset($methods['']);
+            }
+
+            foreach ($methods as $name => $hooks) {
                 // Other classes share the method of a trait or a parent, and the method of a subclass has to fit
                 $method = $storage->methods[$name] ?? null;
-                if ($method?->overridden_somewhere === false && UsedByDrupal::isPublic($codebase, $storage, $name)) {
-                    self::fill($codebase, $returning, $method, $declarations->getTypes($hooks));
+                if ($method?->overridden_somewhere !== false || !UsedByDrupal::isPublic($codebase, $storage, $name)) {
+                    continue;
                 }
+
+                $types = $declarations->getTypes($hooks);
+                foreach ($storage->overridden_method_ids[$name] ?? [] as $id) {
+                    // Psalm takes the return type of the parent or the interface
+                    if ($codebase->methods->hasStorage($id) && $codebase->methods->getStorage($id)->return_type !== null) {
+                        unset($types['return']);
+                    }
+                }
+
+                self::fill($codebase, $returning, $method, $types);
             }
         }
     }
@@ -168,11 +182,7 @@ final class HookTypes implements AfterCodebasePopulatedInterface, BeforeAddIssue
 
         $function->setParams($parameters);
         $type = $types['return'] ?? null;
-        if ($type === null
-            || $function->return_type !== null
-            || ($function instanceof MethodStorage && $function->inherited_return_type)
-            || ($type->isVoid() && $returning->has($function))
-        ) {
+        if ($type === null || $function->return_type !== null || ($type->isVoid() && $returning->has($function))) {
             return;
         }
 

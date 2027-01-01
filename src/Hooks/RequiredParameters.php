@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Psalm\DrupalPlugin\Hooks;
 
 use Psalm\Codebase;
+use Psalm\DrupalPlugin\HookDeclarations;
 use Psalm\Issue\UnusedParam;
 use Psalm\Plugin\EventHandler\AfterClassLikeAnalysisInterface;
 use Psalm\Plugin\EventHandler\BeforeAddIssueInterface;
@@ -24,7 +25,7 @@ final class RequiredParameters implements AfterClassLikeAnalysisInterface, Befor
         $codebase = $event->getCodebase();
         $storage = $event->getClasslikeStorage();
         $file = $event->getStatementsSource()->getFilePath();
-        foreach (UsedByDrupal::getHookMethods($codebase, $storage) as $method) {
+        foreach (UsedByDrupal::getHookMethods($codebase, $storage) as $method => $_) {
             self::record($codebase, $storage->name, $method ?: '__invoke', \strtolower($storage->name), $file);
         }
 
@@ -76,7 +77,7 @@ final class RequiredParameters implements AfterClassLikeAnalysisInterface, Befor
 
         foreach ($files->get($issue->code_location->file_path)->functions as $function) {
             // Not a prefix of the name: it proves nothing without the list of hooks
-            if (\preg_match('/^\s*Implements hook_\w+\(\)/', $function->description ?? '') !== 1) {
+            if (HookDeclarations::getDocumentedHook($function) === null) {
                 continue;
             }
 

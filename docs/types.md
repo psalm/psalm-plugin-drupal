@@ -51,6 +51,28 @@ The plugin:
 
 Only a schema with the constraint `FullyValidatable`, such as `system.cron`, tells which values are always there. The others can be `null`.
 
+## Hooks
+
+The plugin:
+
+- Gives the implementation of a hook the types that core and the modules declare for it in `*.api.php` files:
+
+```php
+/**
+ * Implements hook_entity_presave().
+ */
+function example_entity_presave($entity) { // EntityInterface, returns void
+  $entity->id();
+}
+
+#[Hook('form_node_form_alter')]
+public function alterNodeForm(&$form, $form_state) {} // array, FormStateInterface, returns void
+```
+
+- Gives a type only to a parameter or a result for which your code declares none. So Psalm does not report `MissingParamType` and `MissingReturnType` for it.
+- Knows the placeholders in the names of hooks, such as `hook_form_FORM_ID_alter()`, `hook_ENTITY_TYPE_presave()` and `hook_preprocess_HOOK()`.
+- Corrects some types that core documents wrongly, such as the fields that `hook_entity_base_field_info_alter()` gets.
+
 ## Other APIs
 
 The plugin:

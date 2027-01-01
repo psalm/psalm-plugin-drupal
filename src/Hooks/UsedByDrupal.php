@@ -111,16 +111,17 @@ final class UsedByDrupal implements AfterCodebasePopulatedInterface
     /**
      * The methods of a class that are hooks, by a #[Hook] on the class or on the method
      *
-     * @return list<string> an empty string for the __invoke() of a #[Hook] on a class that names no method
+     * @return array<lowercase-string, non-empty-list<string>> method => its hooks. The method is an empty string for the
+     *     __invoke() of a #[Hook] on a class that names no method, a hook for a name that Psalm does not know.
      */
     public static function getHookMethods(Codebase $codebase, ClassLikeStorage $storage): array
     {
         $methods = [];
         foreach ($storage->attributes as $attribute) {
             if (self::isInstanceOf($codebase, \strtolower($attribute->fq_class_name), self::HOOK)) {
-                $method = self::getHookMethod($codebase, $attribute, '');
+                $method = self::getHookArgument($codebase, $attribute, 1, 'method', '');
                 if ($method !== null) {
-                    $methods[] = $method;
+                    $methods[\strtolower($method)][] = self::getHookName($codebase, $attribute);
                 }
             }
         }
@@ -130,12 +131,12 @@ final class UsedByDrupal implements AfterCodebasePopulatedInterface
             $declaring_storage = $codebase->classlike_storage_provider->get($method_id->fq_class_name);
             foreach ($declaring_storage->methods[$method_id->method_name]->attributes ?? [] as $attribute) {
                 if (self::isInstanceOf($codebase, \strtolower($attribute->fq_class_name), self::HOOK)) {
-                    $method = self::getHookMethod($codebase, $attribute, $name);
+                    $method = self::getHookArgument($codebase, $attribute, 1, 'method', $name);
                     // Core reads the attributes of public methods only, so another method cannot come from the rest
                     if ($method !== null
                         && (\strtolower($method) === $name || self::isPublic($codebase, $storage, $name))
                     ) {
-                        $methods[] = $method;
+                        $methods[\strtolower($method)][] = self::getHookName($codebase, $attribute);
                     }
                 }
             }
@@ -201,7 +202,7 @@ final class UsedByDrupal implements AfterCodebasePopulatedInterface
             }
         }
 
-        foreach (self::getHookMethods($codebase, $storage) as $method) {
+        foreach (self::getHookMethods($codebase, $storage) as $method => $_) {
             // Not the implicit __invoke(): core discovers such a class only in the Hook namespace, see DISCOVERED
             if ($method !== '') {
                 $codebase->methodExists($storage->name . '::' . $method, source_file_path: $info);
@@ -353,11 +354,30 @@ final class UsedByDrupal implements AfterCodebasePopulatedInterface
                 && isset($codebase->classlike_storage_provider->get($attribute_name)->parent_classes[$class]));
     }
 
-    /** The method that a #[Hook] names, $default without one, null if Psalm does not know the name */
-    private static function getHookMethod(Codebase $codebase, AttributeStorage $attribute, string $default): ?string
+    /** The hook of a #[Hook], an empty string if Psalm does not know it */
+    private static function getHookName(Codebase $codebase, AttributeStorage $attribute): string
     {
+        $class = $attribute->fq_class_name;
+        $constructor = $codebase->classlike_storage_provider->has($class)
+            ? $codebase->getDeclaringMethodId($class . '::__construct')
+            : null;
+
+        // A subclass with a constructor of its own can have other parameters
+        return \strtolower($constructor ?? '') === self::HOOK . '::__construct'
+            ? self::getHookArgument($codebase, $attribute, 0, 'hook', '') ?? ''
+            : '';
+    }
+
+    /** What a #[Hook] has for a parameter, $default without a value, null if Psalm does not know the value */
+    private static function getHookArgument(
+        Codebase $codebase,
+        AttributeStorage $attribute,
+        int $offset,
+        string $name,
+        string $default,
+    ): ?string {
         foreach ($attribute->args as $position => $argument) {
-            if (($argument->name ?? ($position === 1 ? 'method' : null)) === 'method') {
+            if (($argument->name ?? ($position === $offset ? $name : null)) === $name) {
                 $type = $codebase->getAttributeArgType($argument);
                 if (!$type->isSingleStringLiteral()) {
                     return null;

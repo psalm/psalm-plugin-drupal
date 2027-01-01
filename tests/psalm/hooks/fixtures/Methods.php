@@ -1,0 +1,215 @@
+<?php // The methods of a #[Hook] have the types of the declarations
+
+declare(strict_types=1);
+
+namespace Drupal\example\Attribute {
+    use Drupal\Core\Hook\Attribute\Hook;
+
+    #[\Attribute(\Attribute::TARGET_METHOD)]
+    final class NamedHook extends Hook
+    {
+    }
+
+    #[\Attribute(\Attribute::TARGET_METHOD)]
+    final class DeleteHook extends Hook
+    {
+        public function __construct(string $label)
+        {
+            parent::__construct('entity_delete', module: $label);
+        }
+    }
+}
+
+namespace Drupal\example\Hook {
+    use Drupal\Core\Hook\Attribute\Hook;
+    use Drupal\example\Attribute\DeleteHook;
+    use Drupal\example\Attribute\NamedHook;
+
+    use function Psalm\Testing\assertType;
+
+    final class ExampleHooks
+    {
+        private const NAME = 'entity_create';
+
+        #[Hook('entity_insert')]
+        #[Hook('entity_update')]
+        public function changed($entity)
+        {
+            assertType('\Drupal\Core\Entity\EntityInterface', $entity);
+        }
+
+        #[Hook('entity_view_mode_alter')]
+        #[Hook('form_alter')]
+        public function both(&$a, $b)
+        {
+            assertType('array|string', $a);
+            assertType('\Drupal\Core\Entity\EntityInterface|\Drupal\Core\Form\FormStateInterface', $b);
+        }
+
+        /** The second hook has no second parameter */
+        #[Hook('entity_bundle_create')]
+        #[Hook('cache_flush')]
+        public function either($a) // error: MissingParamType
+        {
+        }
+
+        /** Nothing declares the second hook */
+        #[Hook('entity_insert')]
+        #[Hook('nope')]
+        public function partly($entity) // error: MissingParamType, MissingReturnType
+        {
+        }
+
+        #[Hook('help')]
+        public function help($route_name)
+        {
+            return ['#markup' => $route_name];
+        }
+
+        #[Hook(hook: self::NAME)]
+        public function constant($entity)
+        {
+            assertType('\Drupal\Core\Entity\EntityInterface', $entity);
+        }
+
+        #[Hook('form_node_form_alter')]
+        public function placeholder(&$form)
+        {
+            assertType('array', $form);
+        }
+
+        #[NamedHook('entity_insert')]
+        public function subclass($entity)
+        {
+            assertType('\Drupal\Core\Entity\EntityInterface', $entity);
+        }
+
+        /** The first argument is not the name of the hook */
+        #[DeleteHook('form_alter')]
+        public function unknownArgument($entity) // error: MissingParamType, MissingReturnType
+        {
+        }
+
+        #[Hook('entity_insert')]
+        public function declared(\Drupal\node\NodeInterface $entity, $other = null): void // error: MissingParamType
+        {
+            assertType('\Drupal\node\NodeInterface', $entity);
+        }
+
+        /** Drupal reads the attributes of public methods only */
+        #[Hook('entity_insert')]
+        private function hidden($entity) // error: MissingParamType, MissingReturnType
+        {
+        }
+
+        /** Implements hook_entity_insert(), says the docblock of a method, which is no proof. */
+        public function documented($entity) // error: MissingParamType, MissingReturnType
+        {
+        }
+    }
+
+    #[Hook('entity_delete')]
+    #[Hook('entity_predelete', 'run')]
+    #[Hook('form_alter', method: 'RUN')]
+    final class InvokedHook
+    {
+        public function __invoke($entity)
+        {
+            assertType('\Drupal\Core\Entity\EntityInterface', $entity);
+        }
+
+        public function run($a)
+        {
+            assertType('array|\Drupal\Core\Entity\EntityInterface', $a);
+        }
+    }
+
+    /** The two attributes name the same method */
+    #[Hook('entity_insert')]
+    #[Hook('form_alter', method: '__invoke')]
+    final class InvokedTwiceHook
+    {
+        public function __invoke(&$a)
+        {
+            assertType('array|\Drupal\Core\Entity\EntityInterface', $a);
+        }
+    }
+
+    /** Each class that uses the trait shares the method, and its parents can declare other types */
+    trait InsertHooks
+    {
+        #[Hook('entity_insert')]
+        public function insert($entity) // error: MissingParamType, MissingReturnType
+        {
+        }
+    }
+
+    final class TraitHooks
+    {
+        use InsertHooks;
+    }
+
+    interface Inserter
+    {
+        public function insert($entity); // error: MissingParamType, MissingReturnType
+    }
+
+    abstract class UpdaterBase
+    {
+        abstract public function update($entity); // error: MissingParamType, MissingReturnType
+    }
+
+    abstract class DeleterBase extends UpdaterBase
+    {
+        public function delete($entity) {} // error: MissingParamType, MissingReturnType
+    }
+
+    /** The methods have to fit those of the interface, the grandparent and the parent */
+    final class OverridingHooks extends DeleterBase implements Inserter
+    {
+        #[Hook('entity_insert')]
+        public function insert($entity) {} // error: MissingParamType, MissingReturnType
+
+        #[Hook('entity_update')]
+        public function update($entity) {} // error: MissingParamType, MissingReturnType
+
+        #[Hook('entity_delete')]
+        public function delete($entity) {} // error: MissingParamType, MissingReturnType
+
+        #[Hook('entity_create')]
+        public function create($entity)
+        {
+            assertType('\Drupal\Core\Entity\EntityInterface', $entity);
+        }
+    }
+
+    abstract class SharedHooks
+    {
+        /** As with a trait, other classes can inherit the method */
+        public function shared($entity) // error: MissingParamType, MissingReturnType
+        {
+        }
+    }
+
+    #[Hook('entity_insert', 'shared')]
+    final class InheritingHooks extends SharedHooks
+    {
+    }
+
+    class BaseHooks
+    {
+        /** A subclass has its own types, which would no longer fit */
+        #[Hook('entity_insert')]
+        public function insert($entity) // error: MissingParamType, MissingReturnType
+        {
+        }
+    }
+
+    final class ChildHooks extends BaseHooks
+    {
+        public function insert($entity): int // error: MissingParamType
+        {
+            return 1;
+        }
+    }
+}

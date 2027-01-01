@@ -39,12 +39,14 @@ check_report() {
     [[ $status = 2 && $issues = "$expected" ]] || fail "expected exit code 2 and only $expected, got exit code $status"
 }
 
-# Maps directories with psr-4 in composer.json
+# Maps each directory with a psr-4 prefix of its own in composer.json
 autoload() {
     # shellcheck disable=SC2016 # the variables are PHP's
     php -r '
         $composer = json_decode(file_get_contents("composer.json"));
-        $composer->autoload = ["psr-4" => ["Drupal\\" => array_slice($argv, 1)]];
+        $psr4 = [];
+        foreach (array_slice($argv, 1) as $i => $path) $psr4["Drupal$i\\"] = $path;
+        $composer->autoload = ["psr-4" => $psr4];
         file_put_contents("composer.json", json_encode($composer));
     ' -- "$@"
 }
@@ -212,6 +214,20 @@ ignore profiles/**/tests
 plugin Psalm\DrupalPlugin\Plugin'
 written=$(config)
 [ "$written" = "$expected" ] || fail "init for Drupal in the project directory without index.php wrote: $written"
+
+# composer.json names modules, and its "" path adds the guess of Psalm, which lists core
+autoload modules/ ''
+vendor/bin/psalm --init --force --error-level=1
+expected='source modules
+source modules/custom
+ignore vendor
+ignore themes/contrib
+ignore themes/**/tests
+ignore profiles/contrib
+ignore profiles/**/tests
+plugin Psalm\DrupalPlugin\Plugin'
+written=$(config)
+[ "$written" = "$expected" ] || fail "init for a named directory next to a guess wrote: $written"
 
 # The repository of a module without src, where Psalm alone finds no code. Then composer.json names a part of a submodule.
 mkdir -p "$tmp/module/modules/example_ui/src" "$tmp/module/modules/example_ui/tests" "$tmp/module/example_top"

@@ -57,13 +57,15 @@ final class InitialConfig
                 $named[] = "$name/";
             }
         }
-        // Only a guess of Psalm lists index.php, as `--init` and composer.json name directories. Without an index.php,
-        // a list with core is the guess, unless composer.json names core.
-        if ($root === '' && !isset($guessed['index.php'])
-            && (!isset($guessed['core']) || \is_file("$dir/index.php") || self::isAutoloaded($dir, 'core'))
-        ) {
-            $named = [...$named, ...\array_map(static fn(string $name): string => "$name/", \array_keys($guessed))];
-            $guessed = [];
+        if ($root === '') {
+            // Only a guess of Psalm lists index.php, as `--init` and composer.json name directories. Without an
+            // index.php, a list with core is a guess too. The "" path of composer.json adds a guess to its other paths.
+            $is_guess = isset($guessed['index.php']) || (isset($guessed['core']) && !\is_file("$dir/index.php"));
+            $kept = $is_guess ? \array_intersect_key($guessed, \array_flip(self::getAutoloaded($dir))) : $guessed;
+            $guessed = \array_diff_key($guessed, $kept);
+            foreach (\array_keys($kept) as $name) {
+                $named[] = "$name/";
+            }
         }
         foreach ($guessed as $path) {
             unset($path[0]); // removes the element itself
@@ -167,20 +169,32 @@ final class InitialConfig
     }
 
     /**
-     * Whether the psr-4 or psr-0 autoload of composer.json names the directory
+     * The psr-4 and psr-0 paths in the composer.json that Psalm reads
+     *
+     * @return list<string>
      */
-    private static function isAutoloaded(string $dir, string $name): bool
+    private static function getAutoloaded(string $dir): array
     {
-        $file = "$dir/composer.json";
+        // As Composer and Psalm, whose method for this is internal. The one who runs Psalm chooses the file.
+        /**
+         * @psalm-taint-escape file
+         * @psalm-taint-escape ssrf
+         * @psalm-taint-escape url_component
+         * @psalm-taint-escape url_path
+         */
+        $manifest = \basename(\trim((string) \getenv('COMPOSER')));
+        $file = $dir . '/' . ($manifest === '' ? 'composer.json' : $manifest);
         $composer = \is_file($file) ? (array) \json_decode((string) \file_get_contents($file), true) : [];
         $autoload = (array) ($composer['autoload'] ?? []);
         $paths = [$autoload['psr-4'] ?? [], $autoload['psr-0'] ?? []];
-        $found = false;
-        \array_walk_recursive($paths, static function (mixed $path) use ($name, &$found): void {
-            $found = $found || (\is_string($path) && self::getName($path) === $name);
+        $names = [];
+        \array_walk_recursive($paths, static function (mixed $path) use (&$names): void {
+            if (\is_string($path)) {
+                $names[] = self::getName($path);
+            }
         });
 
-        return $found;
+        return $names;
     }
 
     /**

@@ -2,7 +2,7 @@
 
 namespace Drupal\Core\Database;
 
-// @todo-by https://github.com/vimeo/psalm/issues/19091 remove the limitation in README: a constructor here would report what setPrefix() sets
+// @todo-by https://github.com/vimeo/psalm/issues/19091 remove this limitation: Psalm reports no unset property of a subclass without a constructor, and a constructor here would report what setPrefix() sets
 abstract class Connection
 {
     /**

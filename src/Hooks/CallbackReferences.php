@@ -4,8 +4,16 @@ declare(strict_types=1);
 
 namespace Psalm\DrupalPlugin\Hooks;
 
+use PhpParser\Node\Expr;
 use PhpParser\Node\Expr\Array_;
+use PhpParser\Node\Expr\Assign;
 use PhpParser\Node\Expr\BinaryOp\Concat;
+use PhpParser\Node\Expr\ClassConstFetch;
+use PhpParser\Node\Expr\MethodCall;
+use PhpParser\Node\Expr\Variable;
+use PhpParser\Node\Identifier;
+use PhpParser\Node\Name;
+use PhpParser\Node\Scalar;
 use PhpParser\Node\Scalar\Int_;
 use PhpParser\Node\Scalar\String_;
 use Psalm\Codebase;
@@ -32,6 +40,9 @@ final class CallbackReferences implements AfterExpressionAnalysisInterface
 
     private static ?Project $project = null;
 
+    /** @var array<string, string> method and variable => ID of the service whose definition the variable holds */
+    private static array $definitions = [];
+
     public static function configure(Project $project): void
     {
         self::$project = $project;
@@ -49,8 +60,7 @@ final class CallbackReferences implements AfterExpressionAnalysisInterface
             }
 
             if (\preg_match('/^([\w.\\\\-]+):(\w+)$/D', $expr->value, $matches) === 1) {
-                $class = \preg_match(self::CLASS_NAME, $matches[1], $parts) === 1 ? $parts[1] : null;
-                self::referenceDefinition($event, $matches[1], $matches[2], $class);
+                self::referenceName($event, $matches[1], $matches[2]);
 
                 return null;
             }
@@ -58,6 +68,37 @@ final class CallbackReferences implements AfterExpressionAnalysisInterface
             $self = $event->getContext()->self;
             if ($self !== null && \preg_match('/^::\w+$/D', $expr->value) === 1) {
                 self::referenceCallback($event, $self, \substr($expr->value, 2));
+            }
+
+            return null;
+        }
+
+        if ($expr instanceof Assign && $expr->var instanceof Variable) {
+            $id = self::getDefinitionId($event, $expr->expr);
+            unset(self::$definitions[self::getVariable($event, $expr->var)]);
+            if ($id !== null) {
+                self::$definitions[self::getVariable($event, $expr->var)] = $id;
+            }
+
+            return null;
+        }
+
+        if ($expr instanceof MethodCall) {
+            self::referenceMethodCall($event, $expr);
+
+            return null;
+        }
+
+        // static::NAME . ':method'
+        $constant = $expr instanceof Concat && $expr->right instanceof Scalar
+            ? self::getConstant($event, $expr->left)
+            : null;
+        if ($constant !== null && $expr instanceof Concat) {
+            $type = $event->getStatementsSource()->getNodeTypeProvider()->getType($expr->right);
+            foreach ($type?->getLiteralStrings() ?? [] as $string) {
+                if (\preg_match('/^:(\w+)$/D', $string->value, $matches) === 1) {
+                    self::referenceName($event, $constant, $matches[1]);
+                }
             }
 
             return null;
@@ -134,6 +175,73 @@ final class CallbackReferences implements AfterExpressionAnalysisInterface
                 yield $class;
             }
         }
+    }
+
+    /** The value of `static::NAME`. Psalm does not tell it, as a subclass can have another one. */
+    private static function getConstant(AfterExpressionAnalysisEvent $event, Expr $expr): ?string
+    {
+        if (!$expr instanceof ClassConstFetch || !$expr->class instanceof Name || !$expr->name instanceof Identifier) {
+            return null;
+        }
+
+        /** @var string|null $resolved */
+        $resolved = $expr->class->getAttribute('resolvedName');
+        $class = $expr->class->isSpecialClassName() ? $event->getContext()->self : $resolved;
+        $type = $class === null || $expr->class->toLowerString() === 'parent'
+            ? null
+            : $event->getCodebase()->classlikes->getClassConstantType($class, $expr->name->name, \ReflectionProperty::IS_PRIVATE);
+
+        return $type?->isSingleStringLiteral() === true ? $type->getSingleStringLiteral()->value : null;
+    }
+
+    /** `$container->getDefinition('service.id')->addMethodCall('method')`, also if a variable holds the definition */
+    private static function referenceMethodCall(AfterExpressionAnalysisEvent $event, MethodCall $call): void
+    {
+        $method = self::getFirstArgument($call, 'addmethodcall');
+        $id = $method === null ? null : self::getDefinitionId($event, $call->var);
+        $class = $id === null ? null : self::$project?->getServiceClass($id);
+        if ($class !== null && $method !== null && self::hasPublicMethod($event->getCodebase(), $class, $method)) {
+            self::reference($event, $class, $method);
+        }
+    }
+
+    /** The ID of the service whose definition an expression is, null if it is not surely one */
+    private static function getDefinitionId(AfterExpressionAnalysisEvent $event, Expr $expr): ?string
+    {
+        // The methods of a definition return it
+        while ($expr instanceof MethodCall && self::getFirstArgument($expr, 'getdefinition') === null) {
+            $expr = $expr->var;
+        }
+
+        return match (true) {
+            $expr instanceof MethodCall => self::getFirstArgument($expr, 'getdefinition'),
+            $expr instanceof Variable => self::$definitions[self::getVariable($event, $expr)] ?? null,
+            default => null,
+        };
+    }
+
+    /** The literal string that a call of this method gets first */
+    private static function getFirstArgument(MethodCall $call, string $method): ?string
+    {
+        $argument = $call->name instanceof Identifier && $call->name->toLowerString() === $method && !$call->isFirstClassCallable()
+            ? $call->getArgs()[0]->value ?? null
+            : null;
+
+        return $argument instanceof String_ ? $argument->value : null;
+    }
+
+    private static function getVariable(AfterExpressionAnalysisEvent $event, Variable $variable): string
+    {
+        $method = $event->getContext()->calling_method_id ?? $event->getStatementsSource()->getFilePath();
+
+        return $method . '$' . (\is_string($variable->name) ? $variable->name : '');
+    }
+
+    /** A name as it is in the code: the ID of a service, or a class if it has a namespace of Drupal */
+    private static function referenceName(AfterExpressionAnalysisEvent $event, string $name, string $method): void
+    {
+        $class = \preg_match(self::CLASS_NAME, $name, $matches) === 1 ? $matches[1] : null;
+        self::referenceDefinition($event, $name, $method, $class);
     }
 
     /**

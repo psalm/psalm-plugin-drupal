@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Drupal\smoke;
 
-final class Report
+final class Report implements \Drupal\Core\DependencyInjection\ContainerInjectionInterface
 {
     /** @return array{'#plain_text': string} */
     public function build(string $type): array
@@ -18,5 +18,11 @@ final class Report
         \Drupal::database()->query("SELECT nid FROM {node} WHERE type = '$type'");
 
         return ['#plain_text' => $service::class . (string) $node?->label()];
+    }
+
+    /** Without #[\Override], as in Drupal */
+    public static function create(\Symfony\Component\DependencyInjection\ContainerInterface $container): self
+    {
+        return new self();
     }
 }

@@ -8,6 +8,12 @@ Init lists the custom modules, themes and profiles that exist, without their tes
 
 Init also turns off the detection of unused code, see [how to turn it on](unused-code.md).
 
+Drupal does not use `#[\Override]`, so init also tells Psalm not to ask for it. If your project uses the attribute, change [`ensureOverrideAttribute`](https://psalm.dev/docs/running_psalm/configuration/#ensureoverrideattribute) in `psalm.xml`, and keep the other attributes of `<psalm>`:
+
+```xml
+<psalm ensureOverrideAttribute="true">
+```
+
 ## Existing `psalm.xml`
 
 A project that already has a `psalm.xml` runs `vendor/bin/psalm-plugin enable psalm/plugin-drupal` instead of `--init`, see [using plugins](https://psalm.dev/docs/running_psalm/plugins/using_plugins/). It names its code in [`<projectFiles>`](https://psalm.dev/docs/running_psalm/configuration/#projectfiles) like this:

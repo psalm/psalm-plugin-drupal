@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Properties;
 
+use Drupal\Core\Ajax\AjaxResponse;
 use Drupal\Core\Config\ConfigFactoryInterface;
 use Drupal\Core\Config\Entity\ConfigEntityBase;
 use Drupal\Core\Controller\ControllerBase;
@@ -14,6 +15,7 @@ use Drupal\Core\Plugin\PluginBase;
 use Drupal\Core\Render\RendererInterface;
 use Drupal\Core\StringTranslation\StringTranslationTrait;
 use Drupal\Core\StringTranslation\TranslationManager;
+use Drupal\Core\Template\Attribute;
 use Symfony\Component\DependencyInjection\ContainerInterface;
 
 /** ControllerBase sets its services when a method asks for them */
@@ -72,6 +74,23 @@ final class BuiltForm extends FormBase
     }
 }
 
+/** A stub of JsonResponse does not hide its constructor either */
+final class AjaxWithoutConstructor extends AjaxResponse
+{
+    protected \DateTime $submission; // error: PropertyNotSetInConstructor "Property Properties\AjaxWithoutConstructor::$submission is not defined in constructor"
+}
+
+final class AjaxWithParent extends AjaxResponse
+{
+    protected string $step;
+
+    public function __construct()
+    {
+        parent::__construct();
+        $this->step = 'first';
+    }
+}
+
 /** The constructor of the base class sets the properties, but nothing calls it */
 final class WithoutParent extends PluginBase // error: PropertyNotSetInConstructor "Property Properties\WithoutParent::$configuration is not defined in constructor of Properties\WithoutParent or in any methods called in the constructor", PropertyNotSetInConstructor "Property Properties\WithoutParent::$pluginDefinition is not defined in constructor of Properties\WithoutParent or in any methods called in the constructor", PropertyNotSetInConstructor "Property Properties\WithoutParent::$pluginId is not defined in constructor of Properties\WithoutParent or in any methods called in the constructor"
 {
@@ -115,4 +134,10 @@ final class ConfigEntityWithParent extends ConfigEntityBase
         parent::__construct($values, $entity_type);
         $this->step = 'first';
     }
+}
+
+/** A stub of Attribute does not hide its constructor either */
+final class AttributeWithoutConstructor extends Attribute
+{
+    protected string $forgotten; // error: PropertyNotSetInConstructor "Property Properties\AttributeWithoutConstructor::$forgotten is not defined in constructor"
 }

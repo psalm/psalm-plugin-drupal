@@ -100,8 +100,8 @@ final class MatchController
             $matches[$key]['label'] = Xss::filter($match['label']);
         }
 
-        // A value without input adds nothing to escape
-        $matches[] = ['label' => 'More'];
+        // An escaped value adds nothing to escape
+        $matches[] = ['label' => Html::escape($request->query->getString('more'))];
 
         return new JsonResponse(\array_values($matches));
     }

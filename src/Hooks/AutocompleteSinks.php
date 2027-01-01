@@ -141,7 +141,10 @@ final class AutocompleteSinks implements AfterExpressionAnalysisInterface, After
         // The first variable in `$matches[$key]['label']` is the array
         $array = (new NodeFinder())->findFirstInstanceOf($item, Variable::class);
         $value = $event->getStatementsSource()->getNodeTypeProvider()->getType($assigned);
-        if (\is_string($array?->name) && ($value->parent_nodes ?? []) !== []) {
+        $escape = static fn(Node $node): bool => $node instanceof Expr && self::isEscape($node);
+        if (\is_string($array?->name) && ($value->parent_nodes ?? []) !== []
+            && (new NodeFinder())->findFirst($assigned, $escape) === null
+        ) {
             unset(self::$escaped[self::getVariableKey($event->getContext(), $array->name)]);
         }
     }

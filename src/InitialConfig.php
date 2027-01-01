@@ -175,16 +175,16 @@ final class InitialConfig
      */
     private static function getAutoloaded(string $dir): array
     {
-        // As Composer and Psalm, whose method for this is internal. The one who runs Psalm chooses the file.
-        /**
-         * @psalm-taint-escape file
-         * @psalm-taint-escape ssrf
-         * @psalm-taint-escape url_component
-         * @psalm-taint-escape url_path
-         */
+        // The name as Composer and Psalm take it, whose method for this is internal. It only picks one of the files of
+        // the project, as a path built from the environment is tainted.
         $manifest = \basename(\trim((string) \getenv('COMPOSER')));
-        $file = $dir . '/' . ($manifest === '' ? 'composer.json' : $manifest);
-        $composer = \is_file($file) ? (array) \json_decode((string) \file_get_contents($file), true) : [];
+        $manifest = $manifest === '' ? 'composer.json' : $manifest;
+        $composer = [];
+        foreach (Project::glob("$dir/*") as $file) {
+            if (\basename($file) === $manifest) {
+                $composer = (array) \json_decode((string) \file_get_contents($file), true);
+            }
+        }
         $autoload = (array) ($composer['autoload'] ?? []);
         $paths = [$autoload['psr-4'] ?? [], $autoload['psr-0'] ?? []];
         $names = [];

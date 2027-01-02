@@ -114,3 +114,12 @@ final class UndeclaredAccess
         Markup::create($slug); // error: TaintedHtml "Detected tainted HTML"
     }
 }
+
+/** An alias with a leading backslash, as core has in toolbar.services.yml, names a service of this same class */
+final class AliasedAccess
+{
+    public static function check(string $slug): void
+    {
+        Markup::create($slug); // error: TaintedHtml "Detected tainted HTML"
+    }
+}

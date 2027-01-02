@@ -635,7 +635,7 @@ final class Project
         // the YAML does not say which the method is
         $unclear = $class === null
             ? isset($this->classless_services[$id])
-            : \str_contains($access, '::') && \strcasecmp($class, $id) !== 0;
+            : \str_contains($access, '::') && \strcasecmp($class, \ltrim($id, '\\')) !== 0;
 
         return $unclear ? [] : $this->getAccessCallbacks($route);
     }

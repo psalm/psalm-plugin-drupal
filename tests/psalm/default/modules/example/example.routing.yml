@@ -168,3 +168,7 @@ example.access.undeclared:
   path: '/access/undeclared/{slug}'
   requirements:
     _custom_access: 'Drupal\example\Access\UndeclaredAccess:check'
+example.access.aliased:
+  path: '/access/aliased/{slug}'
+  requirements:
+    _custom_access: '\Drupal\example\Access\AliasedAccess::check'

@@ -1,0 +1,10 @@
+services:
+  example_access.checker:
+    class: Drupal\example_access\ServiceAccess
+  Drupal\example_access\ParameterAccess:
+    class: '%example_access.class%'
+  Drupal\example_access\ReplacedAccess:
+    class: Drupal\example_access\ReplacementAccess
+  example_access.aliased:
+    class: Drupal\example_access\AliasedAccess
+  \Drupal\example_access\AliasedAccess: '@example_access.aliased'

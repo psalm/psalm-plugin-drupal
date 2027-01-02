@@ -35,6 +35,9 @@ final class Project
     /** @var array<string, string>|null service id => class */
     private ?array $services = null;
 
+    /** @var array<string, true> declared services whose class the YAML does not tell */
+    private array $classless_services = [];
+
     /** @var array<string, string> service id or alias => why it is deprecated */
     private array $deprecations = [];
 
@@ -200,6 +203,8 @@ final class Project
             $class = self::resolveClass($definitions, $id);
             if ($class !== null) {
                 $classes[$id] = $class;
+            } else {
+                $this->classless_services[$id] = true;
             }
 
             // The container knows an alias and the service at the end of its chain, not the aliases in between
@@ -300,7 +305,7 @@ final class Project
     }
 
     /**
-     * The parameters of controllers and forms that hold raw text of the URL
+     * The parameters of controllers, forms and access callbacks that hold raw text of the URL
      *
      * @return array<string, array<string, true>> `class::method` in lower case => names of parameters
      */
@@ -309,9 +314,13 @@ final class Project
         $parameters = [];
         foreach ($this->getRoutes() as $route) {
             $path = self::getString($route, 'path');
-            if ($path === null || $this->isRestricted($route)) {
+            if ($path === null) {
                 continue;
             }
+
+            $restricted = $this->isRestricted($route);
+            $callbacks = $restricted ? [] : $this->getRouteCallbacks($route);
+            \array_push($callbacks, ...$this->getAccessSources($route, $restricted));
 
             $converted = self::getArray(self::getArray($route, 'options') ?? [], 'parameters') ?? [];
             \preg_match_all('/\{(\w+)\}/', $path, $matches);
@@ -321,7 +330,7 @@ final class Project
                     continue;
                 }
 
-                foreach ($this->getRouteCallbacks($route) as $callback) {
+                foreach ($callbacks as $callback) {
                     $parameters[$callback][$parameter] = true;
                 }
             }
@@ -344,8 +353,7 @@ final class Project
         }
 
         foreach ($this->getRoutes() as $file => $route) {
-            $access = self::getString(self::getArray($route, 'requirements') ?? [], '_custom_access');
-            \array_push($methods[$file], ...$this->getRouteCallbacks($route), ...$this->resolveCallbacks([$access]));
+            \array_push($methods[$file], ...$this->getRouteCallbacks($route), ...$this->getAccessCallbacks($route));
         }
 
         return $methods;
@@ -589,6 +597,47 @@ final class Project
         }
 
         return $callbacks;
+    }
+
+    /**
+     * @param array<array-key, mixed> $route
+     * @return list<string>
+     */
+    private function getAccessCallbacks(array $route): array
+    {
+        return $this->resolveCallbacks([self::getString(self::getArray($route, 'requirements') ?? [], '_custom_access')]);
+    }
+
+    /**
+     * The access callback of a route whose parameters are input: visitors reach it and its class is clear
+     *
+     * @param array<array-key, mixed> $route
+     * @param bool $restricted the result of isRestricted() for the route
+     * @return list<string>
+     */
+    private function getAccessSources(array $route, bool $restricted): array
+    {
+        $requirements = self::getArray($route, 'requirements') ?? [];
+        // Drupal checks the `requirements` in their order and stops at the first that denies, so only a permission
+        // above `_custom_access` keeps visitors from the access callback
+        if ($restricted) {
+            $order = \array_keys($requirements);
+            if (\array_search('_permission', $order, true) < \array_search('_custom_access', $order, true)) {
+                return [];
+            }
+        }
+
+        // Drupal asks the container for the name first, so a declared service can stand for another class
+        $access = self::getString($requirements, '_custom_access') ?? '';
+        $id = \explode(':', $access, 2)[0];
+        $class = $this->getServiceClass($id);
+        // For `id::method`, core calls a static method on the class `id` but an instance method on the service, and
+        // the YAML does not say which the method is
+        $unclear = $class === null
+            ? isset($this->classless_services[$id])
+            : \str_contains($access, '::') && \strcasecmp($class, \ltrim($id, '\\')) !== 0;
+
+        return $unclear ? [] : $this->getAccessCallbacks($route);
     }
 
     /**

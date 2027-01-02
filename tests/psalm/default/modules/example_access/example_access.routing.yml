@@ -1,0 +1,56 @@
+# Drupal checks the requirements in their order
+example_access.page:
+  path: '/access/{slug}/{page}/{item}'
+  defaults:
+    _controller: '\Drupal\example_access\PageAccess::view'
+  requirements:
+    _permission: 'use example'
+    _custom_access: '\Drupal\example_access\PageAccess::check'
+  options:
+    parameters:
+      item:
+        type: 'example_item'
+example_access.mixed:
+  path: '/access/mixed/{slug}'
+  requirements:
+    _custom_access: '\Drupal\example_access\PageAccess::mixedSlug'
+example_access.service:
+  path: '/access/service/{slug}'
+  requirements:
+    _custom_access: 'example_access.checker:check'
+example_access.before_permission:
+  path: '/admin/access/before/{slug}'
+  defaults:
+    _controller: '\Drupal\example_access\PageAccess::admin'
+  requirements:
+    _custom_access: '\Drupal\example_access\PageAccess::beforePermission'
+    _permission: 'administer example'
+example_access.after_permission:
+  path: '/admin/access/after/{slug}'
+  requirements:
+    _permission: 'administer example'
+    _custom_access: '\Drupal\example_access\PageAccess::afterPermission'
+example_access.unknown_service:
+  path: '/access/unknown/{slug}'
+  requirements:
+    _custom_access: 'example.unknown:check'
+example_access.invokable:
+  path: '/access/invokable/{slug}'
+  requirements:
+    _custom_access: '\Drupal\example_access\InvokableAccess'
+example_access.unknown_class:
+  path: '/access/unknown-class/{slug}'
+  requirements:
+    _custom_access: 'Drupal\example_access\ParameterAccess:check'
+example_access.replaced:
+  path: '/access/replaced/{slug}'
+  requirements:
+    _custom_access: 'Drupal\example_access\ReplacedAccess::check'
+example_access.undeclared:
+  path: '/access/undeclared/{slug}'
+  requirements:
+    _custom_access: 'Drupal\example_access\UndeclaredAccess:check'
+example_access.aliased:
+  path: '/access/aliased/{slug}'
+  requirements:
+    _custom_access: '\Drupal\example_access\AliasedAccess::check'

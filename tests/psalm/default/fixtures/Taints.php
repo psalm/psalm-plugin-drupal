@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Drupal\example\Taints;
 
 use Drupal\Component\Utility\Html;
+use Drupal\Component\Utility\UrlHelper;
 use Drupal\Component\Utility\Xss;
 use Drupal\Core\Database\Connection;
 use Drupal\Core\Database\Query\Update;
@@ -12,6 +13,7 @@ use Drupal\Core\File\FileSystemInterface;
 use Drupal\Core\Render\Markup;
 use Drupal\Core\Routing\TrustedRedirectResponse;
 use Drupal\Core\Routing\UrlGeneratorInterface;
+use Drupal\Core\StringTranslation\TranslatableMarkup;
 use Drupal\Core\Url;
 use Drupal\Core\Utility\UnroutedUrlAssembler;
 use Drupal\Core\Utility\UnroutedUrlAssemblerInterface;
@@ -116,6 +118,86 @@ function conditionalUrl(Request $request, UnroutedUrlAssemblerInterface $assembl
     }));
 
     new TrustedRedirectResponse(Url::fromUri($local ? 'base:' . $to : $to)->toString()); // error: TaintedRedirect "Detected tainted redirect target"
+}
+
+/** A helper that gets a literal returns no input, whatever its other callers pass */
+function helpers(FileSystemInterface $files, Request $request, bool $choose): void
+{
+    $input = $request->query->getString('name');
+    $files->delete('public://' . Html::getClass($input)); // error: TaintedFile "Detected tainted file handling"
+    $files->delete('public://' . Html::getClass('Old report'));
+    $files->delete('public://' . Html::getId($input)); // error: TaintedFile "Detected tainted file handling"
+    $files->delete('public://' . Html::getId('Old report'));
+    $files->delete('public://' . Html::getUniqueId($input)); // error: TaintedFile "Detected tainted file handling"
+    $files->delete('public://' . Html::getUniqueId('Old report'));
+    $files->delete('public://' . Xss::filter($input)); // error: TaintedFile "Detected tainted file handling"
+    $files->delete('public://' . Xss::filter('old-report'));
+    $files->delete('public://' . Xss::filterAdmin($input)); // error: TaintedFile "Detected tainted file handling"
+    $files->delete('public://' . Xss::filterAdmin('old-report'));
+    $files->delete('public://' . UrlHelper::filterBadProtocol($input)); // error: TaintedFile "Detected tainted file handling"
+    $files->delete('public://' . UrlHelper::filterBadProtocol('old-report'));
+
+    $report = 'Old report';
+    $files->delete('public://' . Html::getClass($report));
+    $files->delete('public://' . Html::getClass(5));
+    $files->delete('public://' . Html::getClass('report-' . $input)); // error: TaintedFile "Detected tainted file handling"
+    $files->delete('public://' . Html::getClass($choose ? 'old' : $input)); // error: TaintedFile "Detected tainted file handling"
+    $files->delete('public://' . Html::getClass(class: $input)); // error: TaintedFile "Detected tainted file handling"
+    $files->delete('public://' . Xss::filter(allowed_html_tags: ['b'], string: $input)); // error: TaintedFile "Detected tainted file handling"
+    $files->delete('public://' . Html::getClass(...[$input])); // error: TaintedFile "Detected tainted file handling"
+    $files->delete('public://' . Html::getId(Html::getClass($input))); // error: TaintedFile "Detected tainted file handling"
+}
+
+/**
+ * The docblock is wrong: the label can be a string, and then it is input
+ *
+ * @param TranslatableMarkup $label
+ */
+function helperWrongDocblock(FileSystemInterface $files, $label): void
+{
+    if (\is_string($label)) { // error: DocblockTypeContradiction
+        $files->delete('public://' . Html::getClass($label)); // error: TaintedFile "Detected tainted file handling"
+    }
+}
+
+function helperWrongDocblockCaller(FileSystemInterface $files, Request $request): void
+{
+    helperWrongDocblock($files, $request->query->getString('name')); // error: InvalidArgument "Argument 2"
+}
+
+/** A helper that is given as a callable still passes its input on, while other code calls the method too */
+function helperCallables(FileSystemInterface $files, Request $request): void
+{
+    $names = [$request->query->getString('name')];
+    foreach (\array_map(Html::getClass(...), $names) as $class) {
+        $files->delete('public://' . $class); // error: TaintedFile "Detected tainted file handling"
+    }
+
+    foreach (\array_map([Html::class, 'getUniqueId'], $names) as $id) {
+        $files->delete('public://' . $id); // error: TaintedFile "Detected tainted file handling"
+    }
+
+    foreach (\array_map('Drupal\Component\Utility\Html::getId', $names) as $id) {
+        $files->delete('public://' . $id); // error: TaintedFile "Detected tainted file handling"
+    }
+}
+
+final class StoredClass extends Html
+{
+    public static string $stored = '';
+
+    #[\Override]
+    public static function getClass($class): string
+    {
+        return self::$stored;
+    }
+}
+
+/** An override can return input, even if it gets a literal */
+function helperOverride(FileSystemInterface $files, Request $request): void
+{
+    StoredClass::$stored = $request->query->getString('name');
+    $files->delete('public://' . StoredClass::getClass('Old report')); // error: TaintedFile "Detected tainted file handling"
 }
 
 function files(FileSystemInterface $files, Request $request): void

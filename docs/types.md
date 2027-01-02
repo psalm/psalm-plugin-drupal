@@ -15,7 +15,7 @@ The plugin:
 The plugin:
 
 - Gives `\Drupal::service('renderer')` and `$container->get('renderer')` the class from `*.services.yml`, also through `alias` and `parent`.
-- Reports [`DeprecatedService`](issues/DeprecatedService.md) when these two calls ask for a service or an alias that `*.services.yml` marks as deprecated, or when a `*.services.yml` file of your code passes one to another service. See [all issues of the plugin](issues/index.md).
+- Reports [`DeprecatedService`](issues/DeprecatedService.md) when these two calls ask for a service or an alias that `*.services.yml` marks as deprecated, when a `*.services.yml` file of your code passes one to another service, when autowiring passes one to a constructor, or when `#[Autowire(service: ...)]` names one there. See [all issues of the plugin](issues/index.md).
 
 ## Entities and fields
 

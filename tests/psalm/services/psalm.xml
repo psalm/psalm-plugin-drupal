@@ -13,15 +13,20 @@
     <projectFiles>
         <directory name="fixtures"/>
         <directory name="modules/shop/src"/>
-        <!-- Only so that Psalm reads the `error:` comments in it. A project does not need this, see `stock`. -->
+        <!-- Only so that Psalm reads the `error:` comments in the YAML files. A project does not need this, see `stock`. -->
         <file name="modules/shop/shop.services.yml"/>
         <directory name="modules/stock/src"/>
+        <directory name="modules/autowired/src"/>
+        <file name="modules/autowired/autowired.services.yml"/>
         <!-- A module without src -->
         <file name="modules/depot/depot.module"/>
         <ignoreFiles>
             <directory name="../../../vendor"/>
         </ignoreFiles>
     </projectFiles>
+    <stubs>
+        <file name="AsTagDecorator.phpstub"/>
+    </stubs>
     <issueHandlers>
         <PluginIssue name="DeprecatedService">
             <!-- Fails as UnusedIssueHandlerSuppression if the plugin reports nothing there -->

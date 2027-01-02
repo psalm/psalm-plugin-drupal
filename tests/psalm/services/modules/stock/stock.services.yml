@@ -2,3 +2,5 @@ services:
   stock.cart:
     class: Drupal\stock\Cart
     arguments: ['@shop.old']
+  # Redefined without `autowire`: nothing of the definition in modules/autowired is left
+  autowired.redefined: { class: Drupal\autowired\Silent }

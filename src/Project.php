@@ -35,11 +35,11 @@ final class Project
     /** @var array<string, string>|null service id => class */
     private ?array $services = null;
 
-    /** @var array<string, string> service id or alias => why it is deprecated */
-    private array $deprecations = [];
-
     /** @var array<string, true> declared services whose class the YAML does not tell */
     private array $classless_services = [];
+
+    /** @var array<string, string> service id or alias => why it is deprecated */
+    private array $deprecations = [];
 
     /** @var array<string, array<array-key, mixed>>|null routing file => its content */
     private ?array $routing = null;

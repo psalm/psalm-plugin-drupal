@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Drupal\example\Access;
+namespace Drupal\example_access;
 
 use Drupal\Core\Render\Markup;
 

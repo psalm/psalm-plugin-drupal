@@ -156,3 +156,15 @@ example.access.invokable:
   path: '/access/invokable/{slug}'
   requirements:
     _custom_access: '\Drupal\example\Access\InvokableAccess'
+example.access.unknown_class:
+  path: '/access/unknown-class/{slug}'
+  requirements:
+    _custom_access: 'Drupal\example\Access\ParameterAccess:check'
+example.access.replaced:
+  path: '/access/replaced/{slug}'
+  requirements:
+    _custom_access: 'Drupal\example\Access\ReplacedAccess::check'
+example.access.undeclared:
+  path: '/access/undeclared/{slug}'
+  requirements:
+    _custom_access: 'Drupal\example\Access\UndeclaredAccess:check'

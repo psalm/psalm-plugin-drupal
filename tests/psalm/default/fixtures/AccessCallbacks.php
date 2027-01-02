@@ -78,3 +78,39 @@ final class InvokableAccess
         Markup::create($slug);
     }
 }
+
+/** A service has the name of this class, and its class is a parameter of the container */
+final class ParameterAccess
+{
+    public function check(string $slug): void
+    {
+        Markup::create($slug);
+    }
+}
+
+/** A service has the name of this class but another class, whose instance method Drupal may call */
+final class ReplacedAccess
+{
+    public function check(string $slug): void
+    {
+        Markup::create($slug);
+    }
+}
+
+/** The class of that service */
+final class ReplacementAccess
+{
+    public function check(string $slug): void
+    {
+        Markup::create($slug);
+    }
+}
+
+/** No service has the name of this class, so the route means the class */
+final class UndeclaredAccess
+{
+    public function check(string $slug): void
+    {
+        Markup::create($slug); // error: TaintedHtml "Detected tainted HTML"
+    }
+}

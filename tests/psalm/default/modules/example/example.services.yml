@@ -33,6 +33,10 @@ services:
   example.report_alias: '@example.report'
   example.access:
     class: Drupal\example\Access\ServiceAccess
+  Drupal\example\Access\ParameterAccess:
+    class: '%example.access.class%'
+  Drupal\example\Access\ReplacedAccess:
+    class: Drupal\example\Access\ReplacementAccess
   example.shared_editor_form:
     class: Drupal\example\Form\SharedEditorForm
   Drupal\example\Controller\NamedController:

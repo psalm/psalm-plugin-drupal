@@ -171,19 +171,28 @@ final class EntityTypes
         $handlers = $written === null ? [] : $written + ($is_content ? self::CONTENT_HANDLERS : self::CONFIG_HANDLERS);
         $forms = $written === null ? [] : $file->getItems($definition, 'handlers', 'form') ?? [];
 
+        $fields = $is_content ? \array_replace(
+            $configured[$id] ?? [],
+            self::readKeys($file),
+            $file->getCreated('BaseFieldDefinition'),
+        ) : null;
+        // These name an entity or a bundle, whatever the definition of the field says
+        foreach (['id', 'bundle'] as $key) {
+            $name = $file->get($definition, 'entity_keys', $key) ?? '';
+            $field = $fields[$name] ?? null;
+            if ($field !== null) {
+                $restricted = [...$field->restricted, ...Definition::MAIN_PROPERTIES];
+                $fields[$name] = new Definition($field->type, $field->target, $field->has_class, $restricted);
+            }
+        }
+
         return new EntityType(
             $id,
             $file->name,
             $file->getInterfaces(),
             \array_filter($handlers, \is_string(...)),
             \array_filter($forms, \is_string(...)),
-            $is_content
-                ? \array_replace(
-                    $configured[$id] ?? [],
-                    self::readKeys($file),
-                    $file->getCreated('BaseFieldDefinition'),
-                )
-                : null,
+            $fields,
         );
     }
 

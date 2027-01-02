@@ -10,9 +10,32 @@
 | headers of the request | headers of a response |
 | parameters of a path, as arguments of controllers, title callbacks, forms and access callbacks | parameters converted to an object |
 | values of forms | forms that configure the site |
-| names and types of uploaded files | configuration and stored content |
+| names and types of uploaded files | configuration |
+| [stored text](#stored-text), only with an option | |
 
 A form configures the site if it extends `ConfigFormBase`, belongs to a plugin or to a configuration entity, or if all of its routes ask for a permission with `restrict access: true`. The routes of the forms that extend it count too. The Drupal security team does not treat what such a permission allows as a vulnerability.
+
+## Stored text
+
+Drupal stores text as a person typed it, and escapes it on output. With the option [`storedContentIsInput`](configuration.md#stored-text), Psalm reports stored text that reaches HTML without an escape as [`TaintedStoredHtml`](issues/TaintedStoredHtml.md). Without the option, Psalm does not report it. This does not mean that the text is safe.
+
+| Stored text | Not stored text |
+|---|---|
+| properties of field items that hold text, such as `value`, `summary`, `title`, `alt` and `uri` | numbers, dates, references, `processed`, `format`, `langcode` |
+| `getString()` and `getValue()` of these items and of their lists | fields with allowed values, names of users, machine names, MIME types, email addresses, passwords and UUIDs |
+| `label()` of a content entity | `label()` of a configuration entity, and configuration values |
+| `getTitle()` of a node | `getAccountName()` and `getEmail()` of an account |
+| `getTitle()` and `getDescription()` of a menu link | `getMimeType()` of a file |
+| `getName()` and `getDescription()` of a term, `getName()` of a media item | |
+| `getSubject()`, `getAuthorName()` and `getHomepage()` of a comment | |
+| `getFilename()` and `getFileUri()` of a file | |
+| `getDisplayName()` of an account, but not of `AnonymousUserSession`, `getAlias()` of a path alias, `getRevisionLogMessage()` | |
+
+Psalm must know the type: an `EntityInterface` can also be configuration, so its `label()` does not count. The same is true for other wide types, such as `getString()` of a `FieldItemInterface`. If a variable can have several types, each of them, apart from `null` and `false`, must have stored text for the call to count by itself. If a class of the project overrides one of these methods, Psalm looks at what that method returns. Then a call on a wide type or on several types also counts, if the override returns stored text.
+
+Where the input of a request and stored text reach the same place, Psalm reports the input of the request, as `TaintedHtml`. The stored text can show up once that is fixed. This has [a limit](limitations.md#taint-analysis): the input must not take a very long way through the code.
+
+Stored text is only followed into HTML, not into SQL, file names or other [dangerous places](#dangerous-places).
 
 ## Dangerous places
 

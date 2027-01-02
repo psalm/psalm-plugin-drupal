@@ -8,6 +8,7 @@ use Composer\InstalledVersions;
 use Composer\Semver\VersionParser;
 use Psalm\DrupalPlugin\Config\ConfigSchema;
 use Psalm\DrupalPlugin\Entity\EntityTypes;
+use Psalm\Exception\ConfigException;
 use Psalm\Internal\Analyzer\FileAnalyzer;
 use Psalm\Internal\Scanner\FileScanner;
 use Psalm\Plugin\FileExtensionsInterface;
@@ -55,6 +56,12 @@ final class Plugin implements
         Hooks\HookTypes::class,
     ];
 
+    /** Registered only with the option `storedContentIsInput`. The first needs the types that EntityFieldTypes sets. */
+    private const STORED_CONTENT_HANDLERS = [
+        Hooks\StoredContentTaints::class,
+        Hooks\StoredContentIssues::class,
+    ];
+
     /** The extensions of PHP files in Drupal, besides .php */
     public const FILE_EXTENSIONS = ['module', 'inc', 'install', 'theme', 'profile', 'engine'];
 
@@ -63,6 +70,13 @@ final class Plugin implements
     {
         $root = (string) ($config->drupalRoot ?? '');
         $directory = (string) ($config->configDirectory ?? '');
+        $stored_content_is_input = \trim((string) ($config->storedContentIsInput ?? 'false'));
+        if (!\in_array($stored_content_is_input, ['true', 'false'], true)) {
+            throw new ConfigException(
+                "<storedContentIsInput> of the Drupal plugin must be `true` or `false`, not `$stored_content_is_input`",
+            );
+        }
+
         $project = Project::find(
             $registration->config->base_dir,
             $root === '' ? null : $root,
@@ -117,7 +131,13 @@ final class Plugin implements
         Hooks\HookTypes::configure($project, $entity_types);
         Hooks\ConfigTypes::configure(new ConfigSchema($project));
 
-        foreach (self::HANDLERS as $handler) {
+        $handlers = self::HANDLERS;
+        if ($stored_content_is_input === 'true') {
+            Hooks\StoredContentTaints::configure($entity_types);
+            $handlers = [...$handlers, ...self::STORED_CONTENT_HANDLERS];
+        }
+
+        foreach ($handlers as $handler) {
             \class_exists($handler); // Psalm only registers a class that is already loaded
             $registration->registerHooksFromClass($handler);
         }

@@ -12,6 +12,7 @@ use PhpParser\Node\Expr\Array_;
 use PhpParser\Node\Expr\ArrayDimFetch;
 use PhpParser\Node\Expr\Assign;
 use PhpParser\Node\Expr\ClassConstFetch;
+use PhpParser\Node\Expr\ConstFetch;
 use PhpParser\Node\Expr\MethodCall;
 use PhpParser\Node\Expr\StaticCall;
 use PhpParser\Node\Identifier;
@@ -32,6 +33,12 @@ final class DefinitionFile
 {
     /** A part of an annotation in braces or parentheses, with the parts in it. Those in a string do not count. */
     private const BLOCK = '([{(](?:"[^"]*"|[^{}()"]++|(?-1))*+[})])';
+
+    /** The constraints that allow no free text */
+    private const RESTRICTIONS = ['AllowedValues', 'UserName'];
+
+    /** Constraints that allow any text, unless an option says more. Another one can be a list of values, such as `Choice`. */
+    private const NO_RESTRICTIONS = ['Length', 'NotBlank', 'NotNull'];
 
     private function __construct(
         private readonly Class_ $class,
@@ -177,6 +184,7 @@ final class DefinitionFile
     {
         $target = null;
         $has_class = false;
+        $calls = [];
         while ($expr instanceof MethodCall) {
             $name = $expr->name instanceof Identifier ? $expr->name->name : '';
             $arguments = $expr->isFirstClassCallable() ? [] : $expr->getArgs();
@@ -185,6 +193,7 @@ final class DefinitionFile
             }
 
             $has_class = $has_class || $name === 'setClass';
+            $calls[] = $expr;
             $expr = $expr->var;
         }
 
@@ -200,7 +209,127 @@ final class DefinitionFile
 
         $type = self::getString($expr->getArgs()[0]->value ?? null);
 
-        return $type === null ? null : new Definition($type, $target, $has_class);
+        if ($type === null) {
+            return null;
+        }
+
+        // A subclass can have a setter that does not replace
+        $is_known = $expr->class->toString() === 'Drupal\Core\Field\BaseFieldDefinition' && self::keepsItem($calls);
+
+        return new Definition($type, $target, $has_class, self::getRestricted($calls, $is_known));
+    }
+
+    /**
+     * Whether the calls leave alone the definition of the items, which has the constraints of the properties
+     *
+     * @param list<MethodCall> $calls
+     */
+    private static function keepsItem(array $calls): bool
+    {
+        foreach ($calls as $call) {
+            $method = $call->name instanceof Identifier ? $call->name->name : '';
+            if (\preg_match('/^(?:set|add)(?:PropertyConstraints$|(?!(?i)PropertyConstraints|ItemDefinition))/', $method) !== 1) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * The properties that hold no free text
+     *
+     * @param list<MethodCall> $calls that change a definition, the last one first
+     * @param bool $is_known whether nothing else can change the constraints of a property
+     * @return list<string>
+     */
+    private static function getRestricted(array $calls, bool $is_known): array
+    {
+        $restricted = [];
+        $replaced = [];
+        foreach ($calls as $call) {
+            $method = $call->name instanceof Identifier ? $call->name->name : '';
+            $arguments = $call->isFirstClassCallable() ? [] : $call->getArgs();
+            $is_property = $method === 'addPropertyConstraints' || $method === 'setPropertyConstraints';
+            $property = $is_property ? self::getString($arguments[0]->value ?? null) : null;
+            if ($property === null || !($replaced[$property] ?? false)) {
+                $restricted = [...$restricted, ...self::getRestrictedBy($method, $arguments)];
+            }
+
+            // setPropertyConstraints() replaces what earlier calls said of the property. But if this or a later call may
+            // restrict the text in another way, the earlier calls still count.
+            $is_free = !($arguments[1]->unpack ?? true) && self::allowsAnyText($arguments[1]->value);
+            if ($property !== null && ($method === 'setPropertyConstraints' || !$is_free)) {
+                $replaced[$property] ??= $is_free && $is_known;
+            }
+
+            // Without its name, it can be any property
+            $is_known = $is_known && (!$is_property || $property !== null);
+        }
+
+        return $restricted;
+    }
+
+    /**
+     * The properties of which a method that changes a definition says that they hold no free text
+     *
+     * @param array<Node\Arg> $arguments
+     * @return list<string>
+     */
+    private static function getRestrictedBy(string $method, array $arguments): array
+    {
+        $first = $arguments[0]->value ?? null;
+        $second = $arguments[1]->value ?? null;
+        $name = self::getString($first);
+        $is_property = $method === 'addPropertyConstraints' || $method === 'setPropertyConstraints';
+        $constraints = match (true) {
+            $is_property => self::getKeys($second),
+            $method === 'addConstraint' => [$name],
+            $method === 'setConstraints' => self::getKeys($first),
+            default => [],
+        };
+
+        // Core sets `is_ascii` for machine names and MIME types
+        $is_ascii = $method === 'setSetting'
+            && $name === 'is_ascii'
+            && $second instanceof ConstFetch
+            && $second->name->toLowerString() === 'true';
+        if (!$is_ascii && \array_intersect($constraints, self::RESTRICTIONS) === []) {
+            return [];
+        }
+
+        return $is_property ? [$name ?? ''] : Definition::MAIN_PROPERTIES;
+    }
+
+    private static function allowsAnyText(Expr $constraints): bool
+    {
+        if (!$constraints instanceof Array_) {
+            return false;
+        }
+
+        foreach ($constraints->items as $item) {
+            if (!\in_array(self::getString($item->key), self::NO_RESTRICTIONS, true) || !$item->value instanceof Array_) {
+                return false;
+            }
+
+            foreach ($item->value->items as $option) {
+                if (self::getString($option->key) !== 'max' || !$option->value instanceof Int_ || $option->value->value < 1) {
+                    return false;
+                }
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * @return list<string|null>
+     */
+    private static function getKeys(?Expr $array): array
+    {
+        return $array instanceof Array_
+            ? \array_map(static fn(ArrayItem $item): ?string => self::getString($item->key), \array_values($array->items))
+            : [];
     }
 
     private function getArguments(string $definition): ?Array_

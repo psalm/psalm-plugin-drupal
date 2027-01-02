@@ -229,7 +229,7 @@ final class EntityFieldTypes implements
     /**
      * The definition of the field that an expression reads: `$node->uid` or `$node->get('uid')`
      */
-    private static function getField(StatementsSource $source, Expr $expr): ?Definition
+    public static function getField(StatementsSource $source, Expr $expr): ?Definition
     {
         $name = null;
         if ($expr instanceof PropertyFetch && $expr->name instanceof Identifier) {

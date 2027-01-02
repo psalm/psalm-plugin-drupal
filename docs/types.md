@@ -77,6 +77,8 @@ public function alterNodeForm(&$form, $form_state) {} // array, FormStateInterfa
 
 The plugin:
 
+- Knows that `Element::children()` and `Element::getVisibleChildren()` return a list of keys, which can be integers, and that `Element::properties()` returns strings.
+- Knows that `parent::form()` and `parent::actionsElement()` return an array in a class that extends `EntityForm` or `ContentEntityForm`.
 - Knows that `Url::toString()`, `generateFromRoute()` of the URL generator and `assemble()` of the unrouted URL assembler return a `string`, and a `GeneratedUrl` only if you ask for the metadata.
 - Knows that `extend()` of a query returns the extender, such as `PagerSelectExtender`, so that its methods and its SQL checks work. Psalm still reports `ArgumentTypeCoercion` if you give the class as a string.
 - Allows translated text and other Drupal markup to be joined with strings using `.` and `.=`.

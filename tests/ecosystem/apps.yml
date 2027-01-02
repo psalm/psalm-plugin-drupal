@@ -58,12 +58,14 @@ paths:
   "src/Hooks/UsedByDrupal.php": plugins
   "src/Hooks/InitializedByDrupal.php": forms plugins
   "src/Hooks/HookTypes.php": plugins forms theme
+  "src/Hooks/EntityFormArrays.php": forms
   "src/HookDeclarations.php": plugins forms theme
   "src/Hooks/ClassFileLocator.php": full
   "src/Project.php": services
   "stubs/Entity.phpstub": entities
   "stubs/Field.phpstub": entities
   "stubs/Config.phpstub": config
+  "stubs/Render.phpstub": forms
   "stubs/Url.phpstub": services
   "stubs/Database.phpstub": taint
   "stubs/File.phpstub": taint

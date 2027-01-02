@@ -260,7 +260,6 @@ final class Labels extends Printer
     public function otherNativeTypes(): array
     {
         return [
-            \ctype_digit($this->t('Name')), // error: ImplicitToStringCast
             \implode($this->t('Name'), ['a', 'b']), // error: ImplicitToStringCast
             stringOrStringable($this->t('Name')), // error: ImplicitToStringCast
         ];

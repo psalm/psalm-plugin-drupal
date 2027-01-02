@@ -137,11 +137,52 @@ final class PublicPrinter extends PrivatePrinter
     }
 }
 
+class Maker
+{
+    protected static function make(string $text): string
+    {
+        return 'a' . $text;
+    }
+}
+
+final class SpecialMaker extends Maker
+{
+    public function run(MarkupInterface $markup): string
+    {
+        return AliasedMaker::make($markup);
+    }
+}
+
+final class Invokable
+{
+    public function __invoke(string $text): string
+    {
+        return 'a' . $text;
+    }
+}
+
+final class DocumentedInvokable
+{
+    /** @param string $text */
+    public function __invoke($text): string
+    {
+        return 'a' . $text;
+    }
+}
+
+final class Builder
+{
+    public function add(string $text): self
+    {
+        return $text === '' ? new self() : $this;
+    }
+}
+
 trait Prints
 {
     public function ownAndInherited(MarkupInterface $markup): string
     {
-        return $this->show($markup) . self::make($markup) . parent::make($markup) . static::make($markup);
+        return $this->show($markup) . self::make($markup) . parent::make($markup);
     }
 }
 
@@ -172,12 +213,16 @@ final class Labels extends Printer
             $this->show($this->t('Name')),
             Printer::make($this->t('Name')),
             self::make($this->t('Name')),
-            static::make($this->t('Name')),
             parent::make($this->t('Name')),
             new Printer($this->t('Name')),
             new self($this->t('Name')),
             $printer->both($this->t('Name')),
         ];
+    }
+
+    public function chain(?Builder $builder): ?Builder
+    {
+        return $builder?->add($this->t('Name'))->add($this->t('End'));
     }
 
     public function functions(): array
@@ -252,6 +297,27 @@ final class Labels extends Printer
         $print = static fn(string $text): string => 'a' . $text;
 
         return $print($this->t('Name')); // error: ImplicitToStringCast
+    }
+
+    public function dynamicNames(bool $flag): array
+    {
+        $function = $flag
+            ? 'Drupal\example\MarkupArguments\native'
+            : 'Drupal\example\MarkupArguments\documented';
+        $object = $flag ? new Invokable() : new DocumentedInvokable();
+
+        return [
+            $function($this->t('Name')), // error: ImplicitToStringCast
+            $object($this->t('Name')), // error: ImplicitToStringCast, ImplicitToStringCast
+        ];
+    }
+
+    public function lateStatic(MarkupInterface $markup): array
+    {
+        return [
+            static::make($markup), // error: ImplicitToStringCast
+            new static($markup), // error: ImplicitToStringCast
+        ];
     }
 
     public function returned(): string // error: ImplicitToStringCast
@@ -335,4 +401,10 @@ function taints(Connection $database, Request $request): void
     find($database, $markup);
     (new Finder())->find($database, $markup);
     $database->query(\trim($markup)); // error: TaintedSql "Detected tainted SQL"
+}
+
+// Psalm checks no call of the alias if class_alias() is outside a function of this file
+function declareAlias(): void
+{
+    \class_alias(Maker::class, 'Drupal\example\MarkupArguments\AliasedMaker');
 }

@@ -12,6 +12,7 @@ use PhpParser\Node\Expr\CallLike;
 use PhpParser\Node\Expr\FuncCall;
 use PhpParser\Node\Expr\MethodCall;
 use PhpParser\Node\Expr\New_;
+use PhpParser\Node\Expr\NullsafeMethodCall;
 use PhpParser\Node\Expr\StaticCall;
 use PhpParser\Node\Identifier;
 use PhpParser\Node\Name;
@@ -23,6 +24,7 @@ use Psalm\Internal\Analyzer\StatementsAnalyzer;
 use Psalm\Internal\Codebase\InternalCallMapHandler;
 use Psalm\Internal\MethodIdentifier;
 use Psalm\Issue\ImplicitToStringCast;
+use Psalm\Node\VirtualNode;
 use Psalm\Plugin\EventHandler\AfterFileAnalysisInterface;
 use Psalm\Plugin\EventHandler\BeforeAddIssueInterface;
 use Psalm\Plugin\EventHandler\BeforeExpressionAnalysisInterface;
@@ -64,13 +66,18 @@ final class MarkupConversions implements
         if ($expr instanceof Concat) {
             self::remember($source, $expr->left);
             self::remember($source, $expr->right);
-        } elseif ($expr instanceof CallLike && !$context->strict_types) {
-            foreach ($expr->getRawArgs() as $position => $argument) {
-                if ($argument instanceof Arg && !$argument->unpack) {
-                    $name = $argument->name->name ?? $position;
-                    self::remember($source, $argument->value, [$expr, $name, $context->self]);
+        } elseif ($expr instanceof CallLike && !$expr instanceof VirtualNode && !$context->strict_types) {
+            // For `$function()`, Psalm also analyzes a node of its own for each function that it can call. For a `?->`
+            // with more calls after it, it analyzes only such a node, so this also remembers the calls before this one.
+            do {
+                foreach ($expr->getRawArgs() as $position => $argument) {
+                    if ($argument instanceof Arg && !$argument->unpack) {
+                        self::remember($source, $argument->value, [$expr, $argument->name->name ?? $position, $context->self]);
+                    }
                 }
-            }
+
+                $expr = $expr instanceof MethodCall || $expr instanceof NullsafeMethodCall ? $expr->var : null;
+            } while ($expr instanceof CallLike);
         }
 
         return null;
@@ -93,8 +100,7 @@ final class MarkupConversions implements
         [$operand, $source, $argument] = self::$operands[$key];
         $type = $source->getNodeTypeProvider()->getType($operand);
 
-        return $type !== null
-            && self::isMarkup($event->getCodebase(), $type)
+        return $type !== null && self::isMarkup($event->getCodebase(), $type)
             && ($argument === null || ($source instanceof StatementsAnalyzer && self::takesString($source, ...$argument)))
                 ? false
                 : null;
@@ -123,13 +129,12 @@ final class MarkupConversions implements
     private static function takesString(StatementsAnalyzer $source, CallLike $call, int|string $argument, ?string $self): bool
     {
         if ($call instanceof FuncCall) {
-            return $call->name instanceof Name
-                && self::isString(self::getFunctionParameters($source, $call->name), $argument);
+            return $call->name instanceof Name && self::isString(self::getFunctionParameters($source, $call->name), $argument);
         }
 
-        // Psalm analyzes `?->` as a MethodCall
         [$receiver, $method] = match (true) {
-            $call instanceof MethodCall => [$source->getNodeTypeProvider()->getType($call->var), $call->name],
+            $call instanceof MethodCall,
+            $call instanceof NullsafeMethodCall => [$source->getNodeTypeProvider()->getType($call->var), $call->name],
             $call instanceof StaticCall => [self::getNamedClass($source, $call->class, $self), $call->name],
             $call instanceof New_ => [self::getNamedClass($source, $call->class, $self), new Identifier('__construct')],
             default => [null, null],
@@ -138,7 +143,8 @@ final class MarkupConversions implements
             return false;
         }
 
-        $methods = $source->getCodebase()->methods;
+        $codebase = $source->getCodebase();
+        $is_static = $call instanceof StaticCall || $call instanceof New_;
         foreach ($receiver->getAtomicTypes() as $atomic) {
             if ($atomic instanceof TNull) {
                 continue;
@@ -149,7 +155,8 @@ final class MarkupConversions implements
                 return false;
             }
 
-            $id = $methods->getCalledMethodId($atomic->value, $method->toLowerString(), $self, !$call instanceof MethodCall);
+            $class = $codebase->classlikes->getUnAliasedName($atomic->value);
+            $id = $codebase->methods->getCalledMethodId($class, $method->toLowerString(), $self, $is_static);
             if (!self::isString(self::getMethodParameters($source, $id, $self), $argument)) {
                 return false;
             }
@@ -187,9 +194,7 @@ final class MarkupConversions implements
             return $reflection->getParameters();
         }
 
-        return InternalCallMapHandler::inCallMap($function)
-            ? []
-            : $functions->findStorage($source, $function)->params ?? [];
+        return InternalCallMapHandler::inCallMap($function) ? [] : $functions->findStorage($source, $function)->params ?? [];
     }
 
     /**
@@ -212,12 +217,13 @@ final class MarkupConversions implements
 
     private static function getNamedClass(StatementsAnalyzer $source, Node $name, ?string $self): ?Union
     {
-        if (!$name instanceof Name) {
+        // `$this` can be of a subclass, whose method has other types
+        if (!$name instanceof Name || $name->toLowerString() === 'static') {
             return null;
         }
 
         $class = match ($name->toLowerString()) {
-            'self', 'static' => $self,
+            'self' => $self,
             'parent' => $source->getCodebase()->classlikes->getStorageFor($self ?? '')?->parent_class,
             default => ClassLikeAnalyzer::getFQCLNFromNameObject($name, $source->getAliases()),
         };

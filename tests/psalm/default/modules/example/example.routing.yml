@@ -116,3 +116,43 @@ example.named:
     _controller: 'Drupal\example\Controller\NamedController::build'
   requirements:
     _permission: 'use example'
+# Drupal checks the requirements in their order
+example.access:
+  path: '/access/{slug}/{page}/{item}'
+  defaults:
+    _controller: '\Drupal\example\Access\PageAccess::view'
+  requirements:
+    _permission: 'use example'
+    _custom_access: '\Drupal\example\Access\PageAccess::check'
+  options:
+    parameters:
+      item:
+        type: 'example_item'
+example.access.mixed:
+  path: '/access/mixed/{slug}'
+  requirements:
+    _custom_access: '\Drupal\example\Access\PageAccess::mixedSlug'
+example.access.service:
+  path: '/access/service/{slug}'
+  requirements:
+    _custom_access: 'example.access:check'
+example.access.before_permission:
+  path: '/admin/access/before/{slug}'
+  defaults:
+    _controller: '\Drupal\example\Access\PageAccess::admin'
+  requirements:
+    _custom_access: '\Drupal\example\Access\PageAccess::beforePermission'
+    _permission: 'administer example'
+example.access.after_permission:
+  path: '/admin/access/after/{slug}'
+  requirements:
+    _permission: 'administer example'
+    _custom_access: '\Drupal\example\Access\PageAccess::afterPermission'
+example.access.unknown_service:
+  path: '/access/unknown/{slug}'
+  requirements:
+    _custom_access: 'example.unknown:check'
+example.access.invokable:
+  path: '/access/invokable/{slug}'
+  requirements:
+    _custom_access: '\Drupal\example\Access\InvokableAccess'

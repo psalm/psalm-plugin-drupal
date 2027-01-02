@@ -300,7 +300,7 @@ final class Project
     }
 
     /**
-     * The parameters of controllers and forms that hold raw text of the URL
+     * The parameters of controllers, forms and access callbacks that hold raw text of the URL
      *
      * @return array<string, array<string, true>> `class::method` in lower case => names of parameters
      */
@@ -309,8 +309,17 @@ final class Project
         $parameters = [];
         foreach ($this->getRoutes() as $route) {
             $path = self::getString($route, 'path');
-            if ($path === null || $this->isRestricted($route)) {
+            if ($path === null) {
                 continue;
+            }
+
+            $restricted = $this->isRestricted($route);
+            $callbacks = $restricted ? [] : $this->getRouteCallbacks($route);
+            // Drupal checks the `requirements` in their order and stops at the first that denies, so only a permission
+            // above `_custom_access` keeps visitors from the access callback
+            $order = \array_keys(self::getArray($route, 'requirements') ?? []);
+            if (!$restricted || \array_search('_custom_access', $order, true) < \array_search('_permission', $order, true)) {
+                \array_push($callbacks, ...$this->getAccessCallbacks($route));
             }
 
             $converted = self::getArray(self::getArray($route, 'options') ?? [], 'parameters') ?? [];
@@ -321,7 +330,7 @@ final class Project
                     continue;
                 }
 
-                foreach ($this->getRouteCallbacks($route) as $callback) {
+                foreach ($callbacks as $callback) {
                     $parameters[$callback][$parameter] = true;
                 }
             }
@@ -344,8 +353,7 @@ final class Project
         }
 
         foreach ($this->getRoutes() as $file => $route) {
-            $access = self::getString(self::getArray($route, 'requirements') ?? [], '_custom_access');
-            \array_push($methods[$file], ...$this->getRouteCallbacks($route), ...$this->resolveCallbacks([$access]));
+            \array_push($methods[$file], ...$this->getRouteCallbacks($route), ...$this->getAccessCallbacks($route));
         }
 
         return $methods;
@@ -589,6 +597,15 @@ final class Project
         }
 
         return $callbacks;
+    }
+
+    /**
+     * @param array<array-key, mixed> $route
+     * @return list<string>
+     */
+    private function getAccessCallbacks(array $route): array
+    {
+        return $this->resolveCallbacks([self::getString(self::getArray($route, 'requirements') ?? [], '_custom_access')]);
     }
 
     /**

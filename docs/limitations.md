@@ -35,5 +35,6 @@ This page lists what Psalm with this plugin misses or gets wrong.
 - Psalm does not report a `RedirectResponse` that is sent with `send()`, or a `SecuredRedirectResponse` whose `isSafe()` allows every URL, also if it loads its Symfony plugin. See [issue #122](https://github.com/psalm/psalm-plugin-drupal/issues/122).
 - Keys that are assigned later, such as `$build['#pre_render'][] = $x`, are not checked.
 - A form whose route only has `_entity_access` or `_custom_access` counts as a form for visitors.
+- A parameter with a type in `options.parameters` is not input in an access callback. Drupal still passes the raw text to an argument that has no class as its type.
 - A header of a `Response` that is set after the constructor, as with `$response->headers->set()`, is not read.
 - No report does not prove that the code is secure.

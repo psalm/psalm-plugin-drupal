@@ -31,6 +31,8 @@ services:
   example.report:
     class: Drupal\example\Controller\ReportServiceController
   example.report_alias: '@example.report'
+  example.access:
+    class: Drupal\example\Access\ServiceAccess
   example.shared_editor_form:
     class: Drupal\example\Form\SharedEditorForm
   Drupal\example\Controller\NamedController:

@@ -8,7 +8,7 @@
 |---|---|
 | query string, POST data, cookies and body of the request | route attributes |
 | headers of the request | headers of a response |
-| parameters of a path, as arguments of controllers and forms | parameters converted to an object |
+| parameters of a path, as arguments of controllers, title callbacks, forms and access callbacks | parameters converted to an object |
 | values of forms | forms that configure the site |
 | names and types of uploaded files | configuration and stored content |
 

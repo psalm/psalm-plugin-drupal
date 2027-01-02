@@ -22,20 +22,38 @@ function keys(array $recipe): void
     assertType('array<int, string>', Element::properties($recipe));
 }
 
+/** The type is of the code of core, so an override has its own */
 final class RecipeElement extends Element
 {
-    /** @return list<'step'> */
+    /** properties() asks this method */
+    #[\Override]
+    public static function property($key): bool
+    {
+        return is_int($key);
+    }
+
     #[\Override]
     public static function getVisibleChildren(array $elements)
     {
-        return ['step'];
+        $keys = self::children($elements);
+        assertType('list<array-key>', $keys);
+
+        return array_filter($keys, is_string(...)); // leaves gaps
+    }
+
+    public static function inherited(array $recipe): void
+    {
+        assertType('list<array-key>', parent::getVisibleChildren($recipe));
+        assertType('array', static::children($recipe));
+        assertType('array', parent::properties($recipe));
     }
 }
 
 function keysOfSubclass(array $recipe): void
 {
     assertType('list<array-key>', RecipeElement::children($recipe));
-    assertType("list<'step'>", RecipeElement::getVisibleChildren($recipe));
+    assertType('array', RecipeElement::getVisibleChildren($recipe));
+    assertType('array', RecipeElement::properties($recipe));
 }
 
 class RecipeForm extends EntityForm
@@ -92,10 +110,11 @@ final class ArticleForm extends ContentEntityForm
 /** children() gets the array by reference and sorts it: the values stay input */
 function sorted(Request $request): Response
 {
-    $recipe = ['title' => (string) $request->query->get('title')];
+    $recipe = ['#title' => (string) $request->query->get('title'), 'bake' => ['#weight' => 2], 'mix' => ['#weight' => 1]];
     Element::children($recipe, true);
+    assertType('array', $recipe);
 
-    return new Response((string) $recipe['title']); // error: TaintedHtml "Detected tainted HTML"
+    return new Response((string) $recipe['#title']); // error: TaintedHtml "Detected tainted HTML"
 }
 
 function eachChild(Request $request): Response
@@ -113,8 +132,8 @@ function eachChild(Request $request): Response
 /** The input of the calls above does not reach the array of this one */
 function withoutInput(): Response
 {
-    $recipe = ['title' => 'Soup'];
+    $recipe = ['#title' => 'Soup', 'bake' => ['#weight' => 2], 'mix' => ['#weight' => 1]];
     Element::children($recipe, true);
 
-    return new Response((string) $recipe['title']);
+    return new Response((string) $recipe['#title']);
 }

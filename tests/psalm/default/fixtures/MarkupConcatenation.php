@@ -56,11 +56,6 @@ final class Labels
             . $either; // error: ImplicitToStringCast
     }
 
-    public function argument(): string
-    {
-        return 'a' . \trim($this->t('Name')); // error: ImplicitToStringCast
-    }
-
     public function returned(): string // error: ImplicitToStringCast
     {
         return $this->t('Name');

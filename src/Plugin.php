@@ -48,7 +48,7 @@ final class Plugin implements
         Hooks\EntityFieldTypes::class,
         Hooks\ConfigTypes::class,
         Hooks\MagicFieldIssues::class,
-        Hooks\MarkupConcatenation::class,
+        Hooks\MarkupConversions::class,
         Hooks\AssertedResults::class,
         Hooks\InitializedByDrupal::class,
         Hooks\HookTypes::class,

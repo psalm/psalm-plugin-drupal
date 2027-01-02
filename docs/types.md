@@ -79,4 +79,4 @@ The plugin:
 
 - Knows that `Url::toString()`, `generateFromRoute()` of the URL generator and `assemble()` of the unrouted URL assembler return a `string`, and a `GeneratedUrl` only if you ask for the metadata.
 - Knows that `extend()` of a query returns the extender, such as `PagerSelectExtender`, so that its methods and its SQL checks work. Psalm still reports `ArgumentTypeCoercion` if you give the class as a string.
-- Allows translated text and other Drupal markup to be joined with strings using `.` and `.=`.
+- Allows translated text and other Drupal markup to be joined with strings using `.` and `.=`. In a file without strict types, they may also be an argument if the native type of the parameter is `string` or `?string`, as in `mb_strtolower($this->t('Name'))`. This works only where the plugin can tell which function or method is called: Psalm still reports the argument for closures, `static::` and some methods of PHP classes.

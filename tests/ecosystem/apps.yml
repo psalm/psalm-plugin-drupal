@@ -48,7 +48,7 @@ paths:
   "src/Hooks/AssertedResults.php": entities
   "src/Config/*": config
   "src/Hooks/ConfigTypes.php": config
-  "src/Hooks/MarkupConcatenation.php": forms theme
+  "src/Hooks/MarkupConversions.php": forms theme
   "src/Hooks/ServiceReturnTypeProvider.php": services
   "src/Hooks/ServiceReferences.php": services
   "src/Hooks/RouteParameterTaints.php": taint

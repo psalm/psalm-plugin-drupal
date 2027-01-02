@@ -54,11 +54,11 @@ paths:
   "src/Hooks/RouteParameterTaints.php": taint
   "src/Hooks/FormValueTaints.php": taint forms
   "src/Hooks/RenderArraySinks.php": taint forms
-  "src/Hooks/RenderArrayTypes.php": forms
   "src/Hooks/CallbackReferences.php": forms
   "src/Hooks/UsedByDrupal.php": plugins
   "src/Hooks/InitializedByDrupal.php": forms plugins
   "src/Hooks/HookTypes.php": plugins forms theme
+  "src/Hooks/RenderArrayTypes.php": forms
   "src/HookDeclarations.php": plugins forms theme
   "src/Hooks/ClassFileLocator.php": full
   "src/Project.php": services

@@ -9,6 +9,7 @@ This page lists what Psalm with this plugin misses or gets wrong.
 - `hook_entity_type_alter()` and service providers can replace a class. The plugin gives the class of the definition. If a hook adds a handler or form that the definition does not name, you get the default class of core, or the declared type if core has no default.
 - `getLinkTemplate('edit-form')` stays `string|false` after the check, because Psalm does not track a literal name with a separator such as `-`.
 - A comparison of `id()` with `null` can be wrongly reported as impossible when the result of `isNew()` was saved in a variable before the entity changed, or when a configuration entity was made with `new` and not with `create()`.
+- The result of an entity query stays `array<int|string, string>|int` if other code may call `count()` on the query, for example after you pass it to a function or keep it in a property. For a parameter with the type `QueryInterface` it stays `array|int`, as Drupal declares it. A call of `count()` in the same function makes it an `int`.
 - A subclass of `Request`, `UploadedFile` or `Connection` without a constructor of its own gets no report for a property that is never set. See [the issue of Psalm](https://github.com/vimeo/psalm/issues/19091).
 - `parent::form()` and `parent::actionsElement()` of an entity form are `mixed` if the parent is another class that overrides the method without a return type.
 

@@ -38,6 +38,18 @@ A number is `int|string` because Drupal lets the database return numbers as stri
 
 Psalm knows a field if the entity class defines it in `baseFieldDefinitions()`, or if a `field.storage.*.yml` file does.
 
+The result of an entity query is an array of ids, or an `int` after `count()`:
+
+```php
+$query = \Drupal::entityQuery('node')->accessCheck(TRUE);
+$ids = $query->execute();   // array<int|string, string>
+
+$query->count();
+$total = $query->execute(); // int
+```
+
+The same holds for `$storage->getQuery()`. The result of an aggregate query is a list of rows, or an `int` after `count()`.
+
 ## Configuration values
 
 The plugin:

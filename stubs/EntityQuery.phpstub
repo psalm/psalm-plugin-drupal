@@ -1,0 +1,33 @@
+<?php
+
+namespace Drupal\Core\Entity\Query;
+
+/**
+ * TResult is what execute() returns: ids, or an int after count(). A plain QueryInterface may return either.
+ *
+ * @template-covariant TResult of int|array = int|array
+ */
+interface QueryInterface extends \Drupal\Core\Database\Query\AlterableInterface
+{
+    /**
+     * @return $this
+     * @psalm-this-out static<int>
+     */
+    public function count();
+
+    /**
+     * @return TResult
+     */
+    public function execute();
+}
+
+/**
+ * Core documents only the rows as the result of execute(), and the classes that implement it inherit that. A stub of the
+ * method would add the int of count() to all of them, so a hook answers for the queries that Psalm follows.
+ *
+ * @template-covariant TResult of int|array = int|array
+ * @extends \Drupal\Core\Entity\Query\QueryInterface<TResult>
+ */
+interface QueryAggregateInterface extends QueryInterface
+{
+}

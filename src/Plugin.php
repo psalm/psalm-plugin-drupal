@@ -45,6 +45,7 @@ final class Plugin implements
         Hooks\RequiredParameters::class,
         Hooks\UsedByDrupal::class,
         Hooks\EntityHandlerTypes::class,
+        Hooks\EntityQueries::class,
         Hooks\EntityFieldTypes::class,
         Hooks\ConfigTypes::class,
         Hooks\RenderArrayTypes::class,

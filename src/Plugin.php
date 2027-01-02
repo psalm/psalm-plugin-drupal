@@ -47,6 +47,7 @@ final class Plugin implements
         Hooks\EntityHandlerTypes::class,
         Hooks\EntityFieldTypes::class,
         Hooks\ConfigTypes::class,
+        Hooks\RenderArrayTypes::class,
         Hooks\MagicFieldIssues::class,
         Hooks\MarkupConversions::class,
         Hooks\AssertedResults::class,

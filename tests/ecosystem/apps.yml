@@ -58,6 +58,7 @@ paths:
   "src/Hooks/UsedByDrupal.php": plugins
   "src/Hooks/InitializedByDrupal.php": forms plugins
   "src/Hooks/HookTypes.php": plugins forms theme
+  "src/Hooks/RenderArrayTypes.php": forms
   "src/HookDeclarations.php": plugins forms theme
   "src/Hooks/ClassFileLocator.php": full
   "src/Project.php": services
